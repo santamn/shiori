@@ -42,7 +42,8 @@
   .pick .body div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick .chev { color: var(--xsub); font-size: 14px; }
   .pick.latest { background: rgba(255,255,255,.04); }
-  .hlpill { position: absolute; right: 8px; z-index: 4; background: var(--xacc); color: #fff; border-radius: 16px; padding: 6px 12px; font-weight: 800; font-size: 10.5px; box-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  .post.hl.pill-room { padding-bottom: 42px; }
+  .hlpill { position: absolute; right: 10px; bottom: 9px; display: flex; align-items: center; gap: 6px; z-index: 4; background: var(--xacc); color: #fff; border-radius: 16px; padding: 6px 12px; font-weight: 800; font-size: 10.5px; box-shadow: 0 2px 8px rgba(0,0,0,.6); }
   .banner { position: absolute; left: 8px; right: 8px; bottom: 44px; background: var(--xsurf); color: var(--xtext); border: 1px solid var(--xline); border-radius: 12px; padding: 10px 12px 9px; box-shadow: 0 4px 14px rgba(0,0,0,.6); font-size: 11px; z-index: 3; }
   .banner .t { font-weight: 700; white-space: nowrap; }
   .banner .btns { display: flex; gap: 8px; margin-top: 9px; justify-content: flex-end; }
@@ -65,7 +66,7 @@
   .code { margin: 0 12px 8px; padding: 7px; border-radius: 6px; background: var(--xsurf); border: 1px solid var(--xline); font-family: monospace; font-size: 9px; color: var(--xtext); word-break: break-all; }
 </style>
 
-<h2>画面のまとめ（ここまでの決定）</h2>
+<h2>画面のまとめ（ここまでの決定・v7）</h2>
 <p class="subtitle">直したいところがあれば教えてください。色は X の表示設定とアクセント色に合わせます。</p>
 
 <div class="wrap x">
@@ -91,8 +92,7 @@
   <div class="fig">
     <div class="phone">
       <div class="tabs"><div>おすすめ</div><div class="on">フォロー中</div></div>
-      <div class="post hl" style="padding-bottom:32px"><div class="av"></div><div class="lines"><div class="name">@yamada <span class="muted">· 12/13 07:58</span></div><div>朝から雪が積もってて驚いた</div></div></div>
-      <div class="hlpill" style="top:86px">🔖 栞をはさむ</div>
+      <div class="post hl pill-room"><div class="av"></div><div class="lines"><div class="name">@yamada <span class="muted">· 12/13 07:58</span></div><div>朝から雪が積もってて驚いた</div></div><div class="hlpill"><span>🔖</span><span>栞をはさむ</span></div></div>
       <div class="dim"></div>
       <div class="sheet">
         <div class="grab"></div>
@@ -103,7 +103,7 @@
         <div class="foot"><span class="latest-btn">↑ 最新に戻る</span><span class="range">新着は 12/10 08:12 まで ›</span><span class="gear">⚙</span></div>
       </div>
     </div>
-    <div class="cap"><span class="tag">②</span>栞ボタン：はさむボタンは光った投稿の上、一覧は下</div>
+    <div class="cap"><span class="tag">②</span>栞ボタン：はさむボタンは光った投稿の中に収める。収まらなければ投稿の下側を伸ばす</div>
   </div>
 
   <div class="fig">
@@ -171,8 +171,7 @@
   <div class="fig">
     <div class="phone" style="height:430px">
       <div class="tabs"><div>おすすめ</div><div class="on">フォロー中</div></div>
-      <div class="post hl"><div class="av"></div><div class="lines"><div class="name">@kato <span class="muted">· 12/11 14:20</span></div><div>昨日のライブ最高だった</div></div></div>
-      <div class="hlpill" style="top:96px">🔖 栞をはさむ</div>
+      <div class="post hl pill-room"><div class="av"></div><div class="lines"><div class="name">@kato <span class="muted">· 12/11 14:20</span></div><div>昨日のライブ最高だった</div></div><div class="hlpill"><span>🔖</span><span>栞をはさむ</span></div></div>
       <div class="dim"></div>
       <div class="sheet">
         <div class="grab"></div>
