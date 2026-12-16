@@ -1,0 +1,7 @@
+#!/bin/sh
+# devShell の外（Claude Code など）から commit しても Biome を使えるようにする
+if ! command -v biome >/dev/null && [ -z "$IN_NIX_SHELL" ]; then
+  exec nix develop --command "$0" "$@"
+fi
+biome check --write --staged --no-errors-on-unmatched || exit 1
+git update-index --again

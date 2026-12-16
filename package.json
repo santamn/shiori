@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "TZ=Asia/Tokyo bun test",
-    "check": "tsc && biome check",
+    "check": "tsc && biome lint",
     "format": "biome check --write",
     "build": "bun build.ts"
   },
