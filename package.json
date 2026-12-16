@@ -1,0 +1,14 @@
+{
+  "name": "shiori",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "TZ=Asia/Tokyo bun test",
+    "check": "tsc",
+    "build": "bun build.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
