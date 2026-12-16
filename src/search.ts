@@ -1,4 +1,4 @@
-export const SEARCH_PREFIX = 'filter:follows include:nativeretweets max_id:'
+export const SEARCH_PREFIX = 'filter:follows include:retweets max_id:'
 
 export const searchUrl = (tweetId: string): string => {
   const url = new URL('https://x.com/search')
