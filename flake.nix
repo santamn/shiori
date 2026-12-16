@@ -9,7 +9,7 @@
     in {
       default = pkgs.mkShell {
         # typescript は 7 系で、tsc --lsp がエディタの言語サーバーを兼ねる
-        packages = [pkgs.bun pkgs.typescript];
+        packages = [pkgs.bun pkgs.typescript pkgs.biome];
       };
     });
   };
