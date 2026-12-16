@@ -1,3 +1,4 @@
+import { type PostView, targetPost } from './post.ts'
 import { searchedId } from './search.ts'
 
 const SEL = {
@@ -35,3 +36,33 @@ export const layout = (): Layout => ({
   compose: document.querySelector(SEL.compose)?.getBoundingClientRect(),
   column: document.querySelector(SEL.column)?.getBoundingClientRect(),
 })
+
+export type PostOnScreen = PostView & { readonly el: HTMLElement }
+
+const postsOnScreen = (): PostOnScreen[] =>
+  [...document.querySelectorAll<HTMLElement>(SEL.post)].map(el => {
+    const permalink = el
+      .querySelector('time')
+      ?.closest('a')
+      ?.getAttribute('href')
+      ?.match(/^\/([^/]+)\/status\/(\d+)/)
+    const { top, bottom } = el.getBoundingClientRect()
+    return {
+      el,
+      id: permalink?.[2] ?? '',
+      author: permalink?.[1] ?? '',
+      text: el.querySelector(SEL.text)?.textContent ?? '',
+      repost: el.querySelector(SEL.repostLabel) !== null,
+      ad: !permalink,
+      top,
+      bottom,
+    }
+  })
+
+// スマホでは X のヘッダーがスクロールで隠れ、タブの下端が負になる
+const headerBottom = (): number => Math.max(0, document.querySelector(SEL.tabs)?.getBoundingClientRect().bottom ?? 0)
+
+export const topPost = (): PostOnScreen | undefined => targetPost(postsOnScreen(), headerBottom())
+
+export const findPost = (tweetId: string): HTMLElement | undefined =>
+  postsOnScreen().find(post => post.id === tweetId && !post.repost)?.el

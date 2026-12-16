@@ -1,9 +1,23 @@
 import { addStyle } from '../platform.ts'
-import { layout, type Place, readColors } from '../x.ts'
+import { searchedId } from '../search.ts'
+import { findPost, layout, type Place, readColors } from '../x.ts'
 import { createButton, placeButton } from './button.ts'
+import { closeSheet, toggleSheet } from './sheet.ts'
 import { CSS, palette } from './style.ts'
 
-const button = createButton(() => {})
+const START = 'data-shiori-start'
+
+const button = createButton(() => toggleSheet(button))
+
+// X は再描画で属性を消し、投稿の要素を別の投稿に使い回すので、毎回付け直す
+const markStart = (): void => {
+  const id = searchedId(location.href)
+  const start = id === undefined ? undefined : findPost(id)
+  for (const el of document.querySelectorAll(`[${START}]`)) {
+    if (el !== start) el.removeAttribute(START)
+  }
+  start?.setAttribute(START, '')
+}
 
 export const startOverlay = (): void => {
   addStyle(CSS)
@@ -11,6 +25,7 @@ export const startOverlay = (): void => {
 
 export const updateOverlay = (place: Place | undefined): void => {
   if (place === undefined) {
+    closeSheet()
     button.remove()
     return
   }
@@ -19,4 +34,5 @@ export const updateOverlay = (place: Place | undefined): void => {
     document.documentElement.style.setProperty(name, value)
   }
   placeButton(button, layout())
+  markStart()
 }

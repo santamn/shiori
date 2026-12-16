@@ -1,0 +1,90 @@
+import { pickBookmark } from '../reading/jump.ts'
+import { pin } from '../reading/save.ts'
+import { view } from '../store/index.ts'
+import { layout, type PostOnScreen, topPost } from '../x.ts'
+import { h } from './h.ts'
+import { historyView } from './history.ts'
+
+// 投稿の右下には操作ボタンの列があるので、栞をはさむボタンを置く余白を足す
+const PIN_ROOM = 48
+
+let close: (() => void) | undefined
+
+export const closeSheet = (): void => close?.()
+
+export const toggleSheet = (anchor: HTMLElement): void => {
+  if (close) closeSheet()
+  else close = openSheet(anchor)
+}
+
+const panelFor = (anchor: HTMLElement): HTMLElement => {
+  if (layout().mobile) return h('div', { className: 'shiori-sheet' })
+  const rect = anchor.getBoundingClientRect()
+  const panel = h('div', { className: 'shiori-popup' })
+  Object.assign(panel.style, {
+    right: `${document.documentElement.clientWidth - rect.right}px`,
+    bottom: `${innerHeight - rect.top + 8}px`,
+  })
+  return panel
+}
+
+// X の投稿は transform の付いた要素の中にあり、z-index では暗い層より手前に出せないので、投稿に重ねた枠の外側を影で暗くする
+const highlight = (post: PostOnScreen): (() => void) => {
+  const { el } = post
+  const padding = el.style.paddingBottom
+  el.style.paddingBottom = `${Number.parseFloat(getComputedStyle(el).paddingBottom) + PIN_ROOM}px`
+  const pinButton = h(
+    'button',
+    {
+      className: 'shiori-pin',
+      onclick: () => {
+        pin(post)
+        closeSheet()
+      },
+    },
+    h('span', {}, '🔖'),
+    h('span', {}, '栞をはさむ'),
+  )
+  const frame = h('div', { className: 'shiori-frame' }, pinButton)
+  document.body.append(frame)
+  let raf = 0
+  const follow = (): void => {
+    const { top, left, width, height } = el.getBoundingClientRect()
+    Object.assign(frame.style, { top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px` })
+    raf = requestAnimationFrame(follow)
+  }
+  follow()
+  return () => {
+    cancelAnimationFrame(raf)
+    frame.remove()
+    el.style.paddingBottom = padding
+  }
+}
+
+const openSheet = (anchor: HTMLElement): (() => void) => {
+  const post = topPost()
+  const backdrop = h('div', { className: post ? 'shiori-backdrop' : 'shiori-backdrop shiori-dim', onclick: closeSheet })
+  const panel = panelFor(anchor)
+  panel.append(
+    historyView({
+      bookmarks: view().bookmarks,
+      now: Date.now(),
+      onPick: bookmark => {
+        void pickBookmark(bookmark)
+      },
+    }),
+  )
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') closeSheet()
+  }
+  const unhighlight = post ? highlight(post) : () => {}
+  document.body.append(backdrop, panel)
+  document.addEventListener('keydown', onKey)
+  return () => {
+    close = undefined
+    unhighlight()
+    backdrop.remove()
+    panel.remove()
+    document.removeEventListener('keydown', onKey)
+  }
+}
