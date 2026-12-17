@@ -10,6 +10,8 @@ const banner = `// ==UserScript==
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addStyle
+// @grant        GM_xmlhttpRequest
+// @connect      api.github.com
 // @noframes
 // @downloadURL  ${SCRIPT_URL}
 // @updateURL    ${SCRIPT_URL}
