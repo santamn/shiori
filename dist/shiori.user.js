@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.1.1
+// @version      0.2.0
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addStyle
+// @grant        GM_xmlhttpRequest
+// @connect      api.github.com
 // @noframes
 // @downloadURL  https://raw.githubusercontent.com/santamn/shiori/main/dist/shiori.user.js
 // @updateURL    https://raw.githubusercontent.com/santamn/shiori/main/dist/shiori.user.js
@@ -17,6 +19,261 @@
   var setValue = (key, value) => GM_setValue(key, value);
   var addStyle = (css) => {
     GM_addStyle(css);
+  };
+  var httpRequest = (req) => new Promise((resolve) => {
+    const unreachable = () => resolve({ status: 0, text: "" });
+    GM_xmlhttpRequest({
+      method: req.method,
+      url: req.url,
+      headers: { ...req.headers },
+      data: req.body,
+      timeout: 15000,
+      onload: (response) => resolve({ status: response.status, text: response.responseText }),
+      onerror: unreachable,
+      ontimeout: unreachable,
+      onabort: unreachable
+    });
+  });
+
+  // src/state.ts
+  var EMPTY_STATE = { version: 1, round: 0, bookmarks: [] };
+  var HISTORY_LIMIT = 10;
+  var addBookmark = (state, op, via) => {
+    const { tweetId, author, text } = op.mark;
+    const bookmark = { tweetId, author, text, savedAt: op.at, device: op.device, via };
+    return { ...state, bookmarks: [bookmark, ...state.bookmarks].slice(0, HISTORY_LIMIT) };
+  };
+  var applyOp = (state, op) => {
+    switch (op.kind) {
+      case "manual":
+        return addBookmark(state, op, "manual");
+      case "pick":
+        return state.bookmarks[0]?.tweetId === op.mark.tweetId ? state : addBookmark(state, op, "pick");
+    }
+  };
+
+  // src/store/crypto.ts
+  var BASE64URL = { alphabet: "base64url", omitPadding: true };
+  var fromBase64 = (text) => Uint8Array.fromBase64(text, BASE64URL);
+  var importKey = (key) => crypto.subtle.importKey("raw", fromBase64(key), "AES-GCM", false, ["encrypt", "decrypt"]);
+  var newKey = () => crypto.getRandomValues(new Uint8Array(32)).toBase64(BASE64URL);
+  var encryptState = async (state, key) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify(state));
+    const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await importKey(key), plain));
+    return `${iv.toBase64(BASE64URL)}.${cipher.toBase64(BASE64URL)}`;
+  };
+  var decryptState = async (payload, key) => {
+    const [iv, cipher] = payload.split(".");
+    if (iv === undefined || cipher === undefined)
+      return;
+    try {
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(iv) }, await importKey(key), fromBase64(cipher));
+      return JSON.parse(new TextDecoder().decode(plain));
+    } catch {
+      return;
+    }
+  };
+
+  // src/store/gist.ts
+  var FILE_NAME = "shiori.enc";
+  var API = "https://api.github.com/gists";
+  var parse = (text) => {
+    try {
+      return JSON.parse(text) ?? {};
+    } catch {
+      return {};
+    }
+  };
+  var request = (send, token, method, url, body) => send({
+    method,
+    url,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Cache-Control": "no-cache",
+      ...body === undefined ? {} : { "Content-Type": "application/json" }
+    },
+    ...body === undefined ? {} : { body: JSON.stringify(body) }
+  });
+  var succeeded = (status) => status === 200 || status === 201;
+  var failure = (status) => {
+    switch (status) {
+      case 0:
+        return { ok: false, reason: "network" };
+      case 401:
+        return { ok: false, reason: "token" };
+      case 404:
+        return { ok: false, reason: "notFound" };
+      default:
+        return { ok: false, reason: "http", status };
+    }
+  };
+  var fileBody = (content) => ({ files: { [FILE_NAME]: { content } } });
+  var createGist = async (send, token, content) => {
+    const res = await request(send, token, "POST", API, { description: "栞", public: false, ...fileBody(content) });
+    if (!succeeded(res.status))
+      return failure(res.status);
+    const { id } = parse(res.text);
+    return typeof id === "string" ? { ok: true, value: id } : { ok: false, reason: "http", status: res.status };
+  };
+  var readGist = async (send, token, gistId) => {
+    const res = await request(send, token, "GET", `${API}/${gistId}`);
+    if (!succeeded(res.status))
+      return failure(res.status);
+    const content = parse(res.text).files?.[FILE_NAME]?.content;
+    return typeof content === "string" ? { ok: true, value: content } : { ok: false, reason: "notFound" };
+  };
+  var writeGist = async (send, token, gistId, content) => {
+    const res = await request(send, token, "PATCH", `${API}/${gistId}`, fileBody(content));
+    return succeeded(res.status) ? { ok: true, value: undefined } : failure(res.status);
+  };
+
+  // src/store/setup-code.ts
+  var SETUP_CODE = /^([0-9a-f]+)\.([A-Za-z0-9_-]{43}):(github_pat_[A-Za-z0-9_]+)$/;
+  var formatSetupCode = ({ gistId, key, token }) => `${gistId}.${key}:${token}`;
+  var parseSetupCode = (code) => {
+    const [, gistId, key, token] = code.replace(/\s/g, "").match(SETUP_CODE) ?? [];
+    return gistId && key && token ? { gistId, key, token } : undefined;
+  };
+
+  // src/store/sync.ts
+  var syncOnce = async ({
+    send,
+    config,
+    loadPending,
+    savePending,
+    saveCache
+  }) => {
+    const read = await readGist(send, config.token, config.gistId);
+    if (!read.ok)
+      return read;
+    const remote = await decryptState(read.value, config.key);
+    if (remote === undefined)
+      return { ok: false, reason: "decrypt" };
+    const ops = loadPending();
+    const next = ops.reduce(applyOp, remote);
+    const wrote = next !== remote;
+    if (wrote) {
+      const written = await writeGist(send, config.token, config.gistId, await encryptState(next, config.key));
+      if (!written.ok)
+        return written;
+    }
+    savePending(loadPending().slice(ops.length));
+    saveCache(next);
+    return { ok: true, wrote };
+  };
+
+  // src/store/index.ts
+  var SAVED_MS = 2000;
+  var listeners = new Set;
+  var notify = () => {
+    for (const listener of listeners)
+      listener();
+  };
+  var subscribe = (listener) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  var loadPending = () => getValue("pending", []);
+  var savePending = (ops) => {
+    setValue("pending", ops);
+    notify();
+  };
+  var loadCache = () => getValue("cache", EMPTY_STATE);
+  var saveCache = (state) => {
+    setValue("cache", state);
+    notify();
+  };
+  var config = () => getValue("config", null) ?? undefined;
+  var saveConfig = (next) => {
+    setValue("config", next ?? null);
+    if (next === undefined) {
+      setValue("pending", []);
+      setValue("cache", EMPTY_STATE);
+    }
+    notify();
+  };
+  var deviceName = () => config()?.device ?? (navigator.userAgent.includes("Android") ? "スマホ" : "PC");
+  var view = () => loadPending().reduce(applyOp, loadCache());
+  var current = { kind: "idle" };
+  var savedTimer;
+  var status = () => current;
+  var setStatus = (next) => {
+    current = next;
+    notify();
+  };
+  var showSaved = () => {
+    clearTimeout(savedTimer);
+    setStatus({ kind: "saved" });
+    savedTimer = setTimeout(() => {
+      if (current.kind === "saved")
+        setStatus({ kind: "idle" });
+    }, SAVED_MS);
+  };
+  var syncNow = async () => {
+    const saved = config();
+    if (saved === undefined)
+      return;
+    const outcome = await syncOnce({ send: httpRequest, config: saved, loadPending, savePending, saveCache }).catch(() => ({ ok: false, reason: "network" }));
+    if (!outcome.ok) {
+      setStatus({ kind: "error", ...outcome });
+    } else if (outcome.wrote) {
+      showSaved();
+    } else if (current.kind === "error") {
+      setStatus({ kind: "idle" });
+    }
+  };
+  var running;
+  var rerun;
+  var refresh = () => {
+    if (running === undefined) {
+      running = syncNow().finally(() => {
+        running = undefined;
+      });
+      return running;
+    }
+    rerun ??= running.then(() => {
+      rerun = undefined;
+      return refresh();
+    });
+    return rerun;
+  };
+  var commit = (op) => {
+    savePending([...loadPending(), op]);
+    return refresh();
+  };
+  var deviceOr = (device) => device.trim() || deviceName();
+  var setupFirstDevice = async (token, device) => {
+    const trimmed = token.trim();
+    if (!trimmed.startsWith("github_pat_"))
+      return { reason: "badToken" };
+    const key = newKey();
+    const created = await createGist(httpRequest, trimmed, await encryptState(EMPTY_STATE, key));
+    if (!created.ok)
+      return created;
+    saveConfig({ gistId: created.value, key, token: trimmed, device: deviceOr(device) });
+    return;
+  };
+  var setupWithCode = async (code, device) => {
+    const secrets = parseSetupCode(code);
+    if (secrets === undefined)
+      return { reason: "badCode" };
+    const read = await readGist(httpRequest, secrets.token, secrets.gistId);
+    if (!read.ok)
+      return read;
+    if (await decryptState(read.value, secrets.key) === undefined)
+      return { reason: "decrypt" };
+    saveConfig({ ...secrets, device: deviceOr(device) });
+    refresh();
+    return;
+  };
+  var setupCode = () => {
+    const saved = config();
+    return saved && formatSetupCode(saved);
   };
 
   // src/search.ts
@@ -110,7 +367,17 @@
   };
 
   // src/ui/button.ts
-  var createButton = (onClick) => h("button", { className: "shiori-button", ariaLabel: "栞", onclick: onClick }, "\uD83D\uDD16");
+  var createButton = (onClick) => {
+    const badge = h("span", { ariaHidden: "true" });
+    const showStatus = () => {
+      const { kind } = status();
+      badge.className = `shiori-badge shiori-badge-${kind}`;
+      badge.textContent = kind === "error" ? "!" : "✓";
+    };
+    showStatus();
+    subscribe(showStatus);
+    return h("button", { className: "shiori-button", ariaLabel: "栞", onclick: onClick }, "\uD83D\uDD16", badge);
+  };
   var position = ({ mobile, compose, column }) => {
     if (mobile) {
       return {
@@ -129,30 +396,6 @@
       document.body.append(button);
     Object.assign(button.style, position(layout));
   };
-
-  // src/state.ts
-  var EMPTY_STATE = { version: 1, round: 0, bookmarks: [] };
-  var HISTORY_LIMIT = 10;
-  var addBookmark = (state, op, via) => {
-    const { tweetId, author, text } = op.mark;
-    const bookmark = { tweetId, author, text, savedAt: op.at, device: op.device, via };
-    return { ...state, bookmarks: [bookmark, ...state.bookmarks].slice(0, HISTORY_LIMIT) };
-  };
-  var applyOp = (state, op) => {
-    switch (op.kind) {
-      case "manual":
-        return addBookmark(state, op, "manual");
-      case "pick":
-        return state.bookmarks[0]?.tweetId === op.mark.tweetId ? state : addBookmark(state, op, "pick");
-    }
-  };
-
-  // src/store/index.ts
-  var view = () => getValue("state", EMPTY_STATE);
-  var commit = async (op) => {
-    setValue("state", applyOp(view(), op));
-  };
-  var deviceName = () => navigator.userAgent.includes("Android") ? "スマホ" : "PC";
 
   // src/reading/jump.ts
   var pickBookmark = async (bookmark) => {
@@ -187,12 +430,99 @@
       return `昨日 ${hourMinute(saved)}`;
     return monthDayTime(savedAt);
   };
+  var failureMessage = (failure) => {
+    switch (failure.reason) {
+      case "token":
+        return "トークンが無効か、期限が切れています";
+      case "notFound":
+        return "Gist が見つかりません";
+      case "decrypt":
+        return "栞を復号できません。設定コードの鍵が違う可能性があります";
+      case "network":
+        return "GitHub に接続できません";
+      case "http":
+        return `GitHub がエラーを返しました（HTTP ${failure.status}）`;
+      case "badToken":
+        return "github_pat_ で始まるトークンを貼り付けてください";
+      case "badCode":
+        return "設定コードが正しくありません";
+    }
+  };
 
   // src/ui/row.ts
   var bookmarkRow = (bookmark, now, onClick) => h("button", { className: "shiori-row", onclick: onClick }, h("span", { className: "shiori-row-body" }, h("span", {}, h("b", {}, `@${bookmark.author}`), h("span", { className: "shiori-sub" }, ` · ${monthDayTime(tweetTime(bookmark.tweetId))}`)), h("span", {}, bookmark.text), h("span", { className: "shiori-sub shiori-small" }, `${bookmark.device} · ${savedAgo(bookmark.savedAt, now)}`)), h("span", { className: "shiori-sub shiori-chevron", ariaHidden: "true" }, "›"));
 
   // src/ui/history.ts
-  var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))));
+  var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), ...props.failure ? [h("div", { className: "shiori-error", role: "alert" }, failureMessage(props.failure))] : [], h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))), h("div", { className: "shiori-foot" }, h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")));
+
+  // src/ui/setup.ts
+  var TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=shiori&expires_in=none&gists=write";
+  var startButton = (start) => {
+    const error = h("div", { className: "shiori-error", role: "alert" });
+    const button = h("button", { className: "shiori-primary" }, "はじめる");
+    button.onclick = async () => {
+      button.disabled = true;
+      error.textContent = await start() ?? "";
+      button.disabled = false;
+    };
+    return [error, button];
+  };
+  var deviceField = () => {
+    const input = h("input", { className: "shiori-input", value: deviceName() });
+    return [
+      h("label", { className: "shiori-field" }, h("span", { className: "shiori-sub" }, "この端末の名前"), input),
+      input
+    ];
+  };
+  var step = (n, title, ...body) => h("div", { className: "shiori-step" }, h("span", { className: "shiori-num", ariaHidden: "true" }, String(n)), h("div", { className: "shiori-step-body" }, h("div", { className: "shiori-step-title" }, title), ...body));
+  var firstDeviceForm = (props) => {
+    const token = h("input", {
+      className: "shiori-input",
+      placeholder: "github_pat_ で始まる文字列",
+      ariaLabel: "トークン",
+      autocomplete: "off",
+      spellcheck: false
+    });
+    const [field, device] = deviceField();
+    return h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "栞の保存場所を用意する"), h("p", { className: "shiori-sub" }, "栞の位置は、あなたの GitHub アカウントの Gist に暗号化して保存します。スマホと PC が同じ Gist を読み書きすることで、栞を共有します。"), step(1, "GitHub でトークンを作る", h("p", { className: "shiori-sub" }, "開いたページの一番下にある「Generate token」を押し、表示された文字列をコピーしてください。"), h("button", {
+      className: "shiori-outline",
+      onclick: () => {
+        window.open(TOKEN_URL, "_blank", "noopener");
+      }
+    }, "GitHub を開く ↗")), step(2, "トークンを貼り付ける", token), field, ...startButton(() => props.onStart(token.value, device.value)), h("button", { className: "shiori-link", onclick: props.onUseCode }, "ほかの端末で設定済みの場合（設定コードで始める）"));
+  };
+  var codeEntryForm = (props) => {
+    const code = h("textarea", {
+      className: "shiori-input shiori-code",
+      rows: 3,
+      ariaLabel: "設定コード",
+      autocomplete: "off",
+      spellcheck: false
+    });
+    const [field, device] = deviceField();
+    return h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "設定コードで始める"), code, field, ...startButton(() => props.onStart(code.value, device.value)));
+  };
+  var codeView = (props) => h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "もう一方の端末で使う"), h("div", { className: "shiori-code shiori-code-box" }, props.code), h("button", {
+    className: "shiori-primary",
+    onclick: () => {
+      navigator.clipboard.writeText(props.code);
+    }
+  }, "設定コードをコピー"), h("button", { className: "shiori-outline", onclick: props.onClose }, "閉じる"));
+  var settingsView = (props) => {
+    const rename = h("button", { className: "shiori-menu-item" }, "端末の名前を変える");
+    rename.onclick = () => {
+      const input = h("input", { className: "shiori-input", value: props.device, ariaLabel: "この端末の名前" });
+      rename.replaceWith(h("div", { className: "shiori-rename" }, input, h("button", { className: "shiori-primary", onclick: () => props.onRename(input.value) }, "保存")));
+      input.focus();
+    };
+    return h("div", { className: "shiori-setup" }, h("button", { className: "shiori-menu-item", onclick: props.onShowCode }, "設定コードを表示する"), rename, h("button", {
+      className: "shiori-menu-item shiori-danger",
+      onclick: () => {
+        if (confirm("この端末の設定を消しますか？"))
+          props.onReset();
+      }
+    }, "この端末の設定を消す"));
+  };
 
   // src/ui/sheet.ts
   var PIN_ROOM = 48;
@@ -240,17 +570,74 @@
       el.style.paddingBottom = padding;
     };
   };
-  var openSheet = (anchor) => {
-    const post = topPost();
-    const backdrop = h("div", { className: post ? "shiori-backdrop" : "shiori-backdrop shiori-dim", onclick: closeSheet });
-    const panel = panelFor(anchor);
-    panel.append(historyView({
+  var setupForm = (show) => firstDeviceForm({
+    onStart: async (token, device) => {
+      const failure = await setupFirstDevice(token, device);
+      if (failure)
+        return failureMessage(failure);
+      show(codeView({ code: setupCode() ?? "", onClose: closeSheet }));
+      return;
+    },
+    onUseCode: () => show(codeEntryForm({
+      onStart: async (code, device) => {
+        const failure = await setupWithCode(code, device);
+        if (failure)
+          return failureMessage(failure);
+        closeSheet();
+        return;
+      }
+    }))
+  });
+  var historyContent = (onSettings) => {
+    const current = status();
+    return historyView({
       bookmarks: view().bookmarks,
       now: Date.now(),
       onPick: (bookmark) => {
         pickBookmark(bookmark);
-      }
-    }));
+      },
+      failure: current.kind === "error" ? current : undefined,
+      onSettings
+    });
+  };
+  var settingsContent = (show, showHistory) => settingsView({
+    device: deviceName(),
+    onShowCode: () => show(codeView({ code: setupCode() ?? "", onClose: closeSheet })),
+    onRename: (device) => {
+      const saved = config();
+      if (saved && device.trim())
+        saveConfig({ ...saved, device: device.trim() });
+      showHistory();
+    },
+    onReset: () => {
+      saveConfig(undefined);
+      closeSheet();
+    }
+  });
+  var openSheet = (anchor) => {
+    const configured = config() !== undefined;
+    const post = configured ? topPost() : undefined;
+    const backdrop = h("div", { className: post ? "shiori-backdrop" : "shiori-backdrop shiori-dim", onclick: closeSheet });
+    const panel = panelFor(anchor);
+    let stopLive = () => {};
+    const show = (content) => {
+      stopLive();
+      stopLive = () => {};
+      panel.replaceChildren(content);
+    };
+    const showHistory = () => {
+      stopLive();
+      const render = () => panel.replaceChildren(historyContent(openSettings));
+      render();
+      stopLive = subscribe(render);
+    };
+    const openSettings = () => show(settingsContent(show, showHistory));
+    if (configured) {
+      showHistory();
+      refresh();
+    } else {
+      show(setupForm(show));
+    }
     const onKey = (event) => {
       if (event.key === "Escape")
         closeSheet();
@@ -260,6 +647,7 @@
     document.addEventListener("keydown", onKey);
     return () => {
       close = undefined;
+      stopLive();
       unhighlight();
       backdrop.remove();
       panel.remove();
@@ -300,6 +688,30 @@
   justify-content: center;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .6);
   cursor: pointer;
+}
+.shiori-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--shiori-bg);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.shiori-badge-idle {
+  display: none;
+}
+.shiori-badge-saved {
+  background: #00ba7c;
+}
+.shiori-badge-error {
+  background: #f4212e;
 }
 .shiori-sheet, .shiori-popup, .shiori-pin {
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -389,6 +801,46 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.shiori-history > .shiori-error {
+  padding: 0 16px 8px;
+}
+.shiori-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--shiori-line);
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+  font-size: 13px;
+}
+.shiori-gear {
+  margin-left: auto;
+  padding: 4px 6px;
+  border: none;
+  background: transparent;
+  color: var(--shiori-sub);
+  font-size: 18px;
+  cursor: pointer;
+}
+.shiori-menu-item {
+  padding: 10px 0;
+  border: none;
+  border-bottom: 1px solid var(--shiori-line);
+  background: transparent;
+  color: var(--shiori-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.shiori-danger {
+  color: #f4212e;
+}
+.shiori-rename {
+  display: flex;
+  gap: 8px;
+}
 .shiori-row {
   all: unset;
   box-sizing: border-box;
@@ -426,6 +878,117 @@
 .shiori-chevron {
   font-size: 20px;
 }
+.shiori-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.shiori-setup p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shiori-title {
+  font-size: 17px;
+  font-weight: 800;
+}
+.shiori-step {
+  display: flex;
+  gap: 10px;
+}
+.shiori-num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--shiori-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.shiori-step-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.shiori-step-title {
+  font-weight: 700;
+}
+.shiori-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--shiori-sub);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shiori-text);
+  font: inherit;
+}
+.shiori-input:focus {
+  outline: 2px solid var(--shiori-accent);
+  outline-offset: -1px;
+}
+.shiori-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shiori-code {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;
+  resize: none;
+}
+.shiori-code-box {
+  padding: 8px 10px;
+  border: 1px solid var(--shiori-line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+  user-select: all;
+}
+.shiori-primary, .shiori-outline, .shiori-link {
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.shiori-primary {
+  border: none;
+  background: var(--shiori-accent);
+  color: #fff;
+}
+.shiori-primary:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.shiori-outline {
+  border: 1px solid var(--shiori-sub);
+  background: transparent;
+  color: var(--shiori-text);
+}
+.shiori-link {
+  border: none;
+  background: transparent;
+  color: var(--shiori-accent);
+  font-size: 13px;
+  font-weight: 400;
+}
+.shiori-error:not(:empty) {
+  color: #f4212e;
+  font-size: 13px;
+}
 [data-shiori-start] {
   outline: 2px solid var(--shiori-accent);
   outline-offset: -2px;
@@ -462,8 +1025,19 @@
   };
 
   // src/main.ts
-  var tick = () => updateOverlay(currentPlace());
+  var previous;
+  var tick = () => {
+    const place = currentPlace();
+    if (place !== undefined && previous === undefined)
+      refresh();
+    previous = place;
+    updateOverlay(place);
+  };
   startOverlay();
   tick();
   setInterval(tick, 500);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && currentPlace() !== undefined)
+      refresh();
+  });
 })();
