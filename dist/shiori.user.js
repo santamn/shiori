@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -62,8 +62,8 @@
     text: '[data-testid="tweetText"]',
     repostLabel: '[data-testid="socialContext"]',
     column: '[data-testid="primaryColumn"]',
-    tabs: '[data-testid="primaryColumn"] [role="tablist"]',
-    selectedTab: '[data-testid="primaryColumn"] [role="tab"][aria-selected="true"]',
+    tabs: '[role="tablist"]',
+    selectedTab: '[role="tab"][aria-selected="true"]',
     compose: 'a[href="/compose/post"]'
   };
   var currentPlace = () => {
@@ -119,8 +119,10 @@
         bottom: `${compose ? innerHeight - compose.bottom : 72}px`
       };
     }
+    if (!column)
+      return { left: "auto", right: "24px", bottom: "24px" };
     const width = document.documentElement.clientWidth;
-    return { left: "auto", right: `${column ? width - column.right + 16 : 24}px`, bottom: "24px" };
+    return width - column.right >= 48 + 2 * 16 ? { left: `${column.right + 16}px`, right: "auto", bottom: "24px" } : { left: "auto", right: `${width - column.right + 16}px`, bottom: "24px" };
   };
   var placeButton = (button, layout) => {
     if (!button.isConnected)
@@ -194,6 +196,7 @@
 
   // src/ui/sheet.ts
   var PIN_ROOM = 48;
+  var POPUP_WIDTH = 360;
   var close;
   var closeSheet = () => close?.();
   var toggleSheet = (anchor) => {
@@ -206,11 +209,9 @@
     if (layout().mobile)
       return h("div", { className: "shiori-sheet" });
     const rect = anchor.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
     const panel = h("div", { className: "shiori-popup" });
-    Object.assign(panel.style, {
-      right: `${document.documentElement.clientWidth - rect.right}px`,
-      bottom: `${innerHeight - rect.top + 8}px`
-    });
+    Object.assign(panel.style, { width: `${POPUP_WIDTH}px`, bottom: `${innerHeight - rect.top + 8}px` }, rect.left + POPUP_WIDTH <= width - 16 ? { left: `${rect.left}px` } : { right: `${width - rect.right}px` });
     return panel;
   };
   var highlight = (post) => {
@@ -368,7 +369,6 @@
   opacity: .5;
 }
 .shiori-popup {
-  width: 360px;
   max-height: 70vh;
   padding-top: 12px;
   border: 1px solid var(--shiori-line);
