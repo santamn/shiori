@@ -59,7 +59,7 @@ export const firstDeviceForm = (props: {
     h(
       'p',
       { className: 'shiori-sub' },
-      '栞の位置は、あなたの GitHub アカウントの Gist に暗号化して保存します。スマホと PC が同じ Gist を読み書きすることで、栞を共有します。',
+      '栞の位置は、あなたの GitHub アカウントの Gist に暗号化して保存します。異なる端末で同じ Gist を読み書きすることで栞を共有します。',
     ),
     step(
       1,
@@ -112,24 +112,30 @@ export const codeEntryForm = (props: {
   )
 }
 
-export const codeView = (props: { readonly code: string; readonly onClose: () => void }): HTMLElement =>
-  h(
+const COPY_LABEL = '設定コードをコピー'
+
+export const codeView = (props: { readonly code: string; readonly onClose: () => void }): HTMLElement => {
+  const copy = h('button', { className: 'shiori-primary' }, COPY_LABEL)
+  const showResult = (label: string): void => {
+    copy.textContent = label
+    setTimeout(() => {
+      copy.textContent = COPY_LABEL
+    }, 2000)
+  }
+  copy.onclick = () =>
+    navigator.clipboard.writeText(props.code).then(
+      () => showResult('コピーしました'),
+      () => showResult('コピーできませんでした'),
+    )
+  return h(
     'div',
     { className: 'shiori-setup' },
-    h('div', { className: 'shiori-title' }, 'もう一方の端末で使う'),
+    h('div', { className: 'shiori-title' }, '他の端末と栞を共有する'),
     h('div', { className: 'shiori-code shiori-code-box' }, props.code),
-    h(
-      'button',
-      {
-        className: 'shiori-primary',
-        onclick: () => {
-          void navigator.clipboard.writeText(props.code)
-        },
-      },
-      '設定コードをコピー',
-    ),
+    copy,
     h('button', { className: 'shiori-outline', onclick: props.onClose }, '閉じる'),
   )
+}
 
 export const settingsView = (props: {
   readonly device: string
