@@ -13,7 +13,7 @@ declare function GM_xmlhttpRequest(details: {
   readonly onabort: () => void
 }): void
 
-export type StoreKey = 'state'
+export type StoreKey = 'config' | 'pending' | 'cache'
 
 export const getValue = <T>(key: StoreKey, fallback: T): T => GM_getValue(key, fallback)
 
