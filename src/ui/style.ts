@@ -199,6 +199,10 @@ export const CSS = `
   display: flex;
   gap: 8px;
 }
+.shiori-rename .shiori-primary {
+  flex: none;
+  white-space: nowrap;
+}
 .shiori-row {
   all: unset;
   box-sizing: border-box;
