@@ -6,8 +6,8 @@ const SEL = {
   text: '[data-testid="tweetText"]',
   repostLabel: '[data-testid="socialContext"]',
   column: '[data-testid="primaryColumn"]',
-  tabs: '[data-testid="primaryColumn"] [role="tablist"]',
-  selectedTab: '[data-testid="primaryColumn"] [role="tab"][aria-selected="true"]',
+  tabs: '[role="tablist"]',
+  selectedTab: '[role="tab"][aria-selected="true"]',
   compose: 'a[href="/compose/post"]',
 } as const
 
