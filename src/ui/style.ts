@@ -59,6 +59,15 @@ export const CSS = `
 .shiori-badge-saved {
   background: #00ba7c;
 }
+.shiori-badge-saved::after {
+  content: "";
+  width: 3px;
+  height: 7px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
 .shiori-badge-error {
   background: #f4212e;
 }

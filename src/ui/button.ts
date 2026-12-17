@@ -7,7 +7,7 @@ export const createButton = (onClick: () => void): HTMLButtonElement => {
   const showStatus = (): void => {
     const { kind } = status()
     badge.className = `shiori-badge shiori-badge-${kind}`
-    badge.textContent = kind === 'error' ? '!' : '✓'
+    badge.textContent = kind === 'error' ? '!' : ''
   }
   showStatus()
   subscribe(showStatus)
