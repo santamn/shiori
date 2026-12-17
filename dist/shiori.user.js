@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.2.0
+// @version      0.2.1
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -372,7 +372,7 @@
     const showStatus = () => {
       const { kind } = status();
       badge.className = `shiori-badge shiori-badge-${kind}`;
-      badge.textContent = kind === "error" ? "!" : "✓";
+      badge.textContent = kind === "error" ? "!" : "";
     };
     showStatus();
     subscribe(showStatus);
@@ -456,7 +456,11 @@
   var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), ...props.failure ? [h("div", { className: "shiori-error", role: "alert" }, failureMessage(props.failure))] : [], h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))), h("div", { className: "shiori-foot" }, h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")));
 
   // src/ui/setup.ts
-  var TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=shiori&expires_in=none&gists=write";
+  var tokenUrl = (now) => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
+    name: `shiori ${monthDayTime(now)}`,
+    expires_in: "none",
+    gists: "write"
+  })}`;
   var startButton = (start) => {
     const error = h("div", { className: "shiori-error", role: "alert" });
     const button = h("button", { className: "shiori-primary" }, "はじめる");
@@ -484,10 +488,10 @@
       spellcheck: false
     });
     const [field, device] = deviceField();
-    return h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "栞の保存場所を用意する"), h("p", { className: "shiori-sub" }, "栞の位置は、あなたの GitHub アカウントの Gist に暗号化して保存します。スマホと PC が同じ Gist を読み書きすることで、栞を共有します。"), step(1, "GitHub でトークンを作る", h("p", { className: "shiori-sub" }, "開いたページの一番下にある「Generate token」を押し、表示された文字列をコピーしてください。"), h("button", {
+    return h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "栞の保存場所を用意する"), h("p", { className: "shiori-sub" }, "栞の位置は、あなたの GitHub アカウントの Gist に暗号化して保存します。異なる端末で同じ Gist を読み書きすることで栞を共有します。"), step(1, "GitHub でトークンを作る", h("p", { className: "shiori-sub" }, "開いたページの一番下にある「Generate token」を押し、表示された文字列をコピーしてください。"), h("button", {
       className: "shiori-outline",
       onclick: () => {
-        window.open(TOKEN_URL, "_blank", "noopener");
+        window.open(tokenUrl(Date.now()), "_blank", "noopener");
       }
     }, "GitHub を開く ↗")), step(2, "トークンを貼り付ける", token), field, ...startButton(() => props.onStart(token.value, device.value)), h("button", { className: "shiori-link", onclick: props.onUseCode }, "ほかの端末で設定済みの場合（設定コードで始める）"));
   };
@@ -502,12 +506,18 @@
     const [field, device] = deviceField();
     return h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "設定コードで始める"), code, field, ...startButton(() => props.onStart(code.value, device.value)));
   };
-  var codeView = (props) => h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "もう一方の端末で使う"), h("div", { className: "shiori-code shiori-code-box" }, props.code), h("button", {
-    className: "shiori-primary",
-    onclick: () => {
-      navigator.clipboard.writeText(props.code);
-    }
-  }, "設定コードをコピー"), h("button", { className: "shiori-outline", onclick: props.onClose }, "閉じる"));
+  var COPY_LABEL = "設定コードをコピー";
+  var codeView = (props) => {
+    const copy = h("button", { className: "shiori-primary" }, COPY_LABEL);
+    const showResult = (label) => {
+      copy.textContent = label;
+      setTimeout(() => {
+        copy.textContent = COPY_LABEL;
+      }, 2000);
+    };
+    copy.onclick = () => navigator.clipboard.writeText(props.code).then(() => showResult("コピーしました"), () => showResult("コピーできませんでした"));
+    return h("div", { className: "shiori-setup" }, h("div", { className: "shiori-title" }, "他の端末と栞を共有する"), h("div", { className: "shiori-code shiori-code-box" }, props.code), copy, h("button", { className: "shiori-outline", onclick: props.onClose }, "閉じる"));
+  };
   var settingsView = (props) => {
     const rename = h("button", { className: "shiori-menu-item" }, "端末の名前を変える");
     rename.onclick = () => {
@@ -710,6 +720,15 @@
 .shiori-badge-saved {
   background: #00ba7c;
 }
+.shiori-badge-saved::after {
+  content: "";
+  width: 3px;
+  height: 7px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
 .shiori-badge-error {
   background: #f4212e;
 }
@@ -840,6 +859,10 @@
 .shiori-rename {
   display: flex;
   gap: 8px;
+}
+.shiori-rename .shiori-primary {
+  flex: none;
+  white-space: nowrap;
 }
 .shiori-row {
   all: unset;
