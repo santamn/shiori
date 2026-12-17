@@ -1,8 +1,14 @@
 import { deviceName } from '../store/index.ts'
+import { monthDayTime } from './format.ts'
 import { h } from './h.ts'
 
-// 名前と期限なし、Gist の書き込み権限だけを選んだ状態で作成画面を開く
-const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=shiori&expires_in=none&gists=write'
+// 期限なしで Gist の書き込み権限だけを選んだ状態で作成画面を開く。トークンの名前は重複できないので、作る日時を付ける
+const tokenUrl = (now: number): string =>
+  `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
+    name: `shiori ${monthDayTime(now)}`,
+    expires_in: 'none',
+    gists: 'write',
+  })}`
 
 type Start = () => Promise<string | undefined>
 
@@ -68,7 +74,7 @@ export const firstDeviceForm = (props: {
         {
           className: 'shiori-outline',
           onclick: () => {
-            window.open(TOKEN_URL, '_blank', 'noopener')
+            window.open(tokenUrl(Date.now()), '_blank', 'noopener')
           },
         },
         'GitHub を開く ↗',
