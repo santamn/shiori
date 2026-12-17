@@ -1,11 +1,22 @@
 import { pickBookmark } from '../reading/jump.ts'
 import { pin } from '../reading/save.ts'
-import { config, setupCode, setupFirstDevice, setupWithCode, view } from '../store/index.ts'
+import {
+  config,
+  deviceName,
+  refresh,
+  saveConfig,
+  setupCode,
+  setupFirstDevice,
+  setupWithCode,
+  status,
+  subscribe,
+  view,
+} from '../store/index.ts'
 import { layout, type PostOnScreen, topPost } from '../x.ts'
 import { failureMessage } from './format.ts'
 import { h } from './h.ts'
 import { historyView } from './history.ts'
-import { codeEntryForm, codeView, firstDeviceForm } from './setup.ts'
+import { codeEntryForm, codeView, firstDeviceForm, settingsView } from './setup.ts'
 
 // 投稿の右下には操作ボタンの列があるので、栞をはさむボタンを置く余白を足す
 const PIN_ROOM = 48
@@ -88,12 +99,31 @@ const setupForm = (show: (content: HTMLElement) => void): HTMLElement =>
       ),
   })
 
-const historyContent = (): HTMLElement =>
-  historyView({
+const historyContent = (onSettings: () => void): HTMLElement => {
+  const current = status()
+  return historyView({
     bookmarks: view().bookmarks,
     now: Date.now(),
     onPick: bookmark => {
       void pickBookmark(bookmark)
+    },
+    failure: current.kind === 'error' ? current : undefined,
+    onSettings,
+  })
+}
+
+const settingsContent = (show: (content: HTMLElement) => void, showHistory: () => void): HTMLElement =>
+  settingsView({
+    device: deviceName(),
+    onShowCode: () => show(codeView({ code: setupCode() ?? '', onClose: closeSheet })),
+    onRename: device => {
+      const saved = config()
+      if (saved && device.trim()) saveConfig({ ...saved, device: device.trim() })
+      showHistory()
+    },
+    onReset: () => {
+      saveConfig(undefined)
+      closeSheet()
     },
   })
 
@@ -102,8 +132,25 @@ const openSheet = (anchor: HTMLElement): (() => void) => {
   const post = configured ? topPost() : undefined
   const backdrop = h('div', { className: post ? 'shiori-backdrop' : 'shiori-backdrop shiori-dim', onclick: closeSheet })
   const panel = panelFor(anchor)
-  const show = (content: HTMLElement): void => panel.replaceChildren(content)
-  show(configured ? historyContent() : setupForm(show))
+  let stopLive = (): void => {}
+  const show = (content: HTMLElement): void => {
+    stopLive()
+    stopLive = () => {}
+    panel.replaceChildren(content)
+  }
+  const showHistory = (): void => {
+    stopLive()
+    const render = (): void => panel.replaceChildren(historyContent(openSettings))
+    render()
+    stopLive = subscribe(render)
+  }
+  const openSettings = (): void => show(settingsContent(show, showHistory))
+  if (configured) {
+    showHistory()
+    void refresh()
+  } else {
+    show(setupForm(show))
+  }
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') closeSheet()
   }
@@ -112,6 +159,7 @@ const openSheet = (anchor: HTMLElement): (() => void) => {
   document.addEventListener('keydown', onKey)
   return () => {
     close = undefined
+    stopLive()
     unhighlight()
     backdrop.remove()
     panel.remove()

@@ -124,3 +124,40 @@ export const codeView = (props: { readonly code: string; readonly onClose: () =>
     ),
     h('button', { className: 'shiori-outline', onclick: props.onClose }, '閉じる'),
   )
+
+export const settingsView = (props: {
+  readonly device: string
+  readonly onShowCode: () => void
+  readonly onRename: (device: string) => void
+  readonly onReset: () => void
+}): HTMLElement => {
+  const rename = h('button', { className: 'shiori-menu-item' }, '端末の名前を変える')
+  rename.onclick = () => {
+    const input = h('input', { className: 'shiori-input', value: props.device, ariaLabel: 'この端末の名前' })
+    rename.replaceWith(
+      h(
+        'div',
+        { className: 'shiori-rename' },
+        input,
+        h('button', { className: 'shiori-primary', onclick: () => props.onRename(input.value) }, '保存'),
+      ),
+    )
+    input.focus()
+  }
+  return h(
+    'div',
+    { className: 'shiori-setup' },
+    h('button', { className: 'shiori-menu-item', onclick: props.onShowCode }, '設定コードを表示する'),
+    rename,
+    h(
+      'button',
+      {
+        className: 'shiori-menu-item shiori-danger',
+        onclick: () => {
+          if (confirm('この端末の設定を消しますか？')) props.onReset()
+        },
+      },
+      'この端末の設定を消す',
+    ),
+  )
+}

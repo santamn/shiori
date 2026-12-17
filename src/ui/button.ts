@@ -1,8 +1,18 @@
+import { status, subscribe } from '../store/index.ts'
 import type { Layout } from '../x.ts'
 import { h } from './h.ts'
 
-export const createButton = (onClick: () => void): HTMLButtonElement =>
-  h('button', { className: 'shiori-button', ariaLabel: '栞', onclick: onClick }, '🔖')
+export const createButton = (onClick: () => void): HTMLButtonElement => {
+  const badge = h('span', { ariaHidden: 'true' })
+  const showStatus = (): void => {
+    const { kind } = status()
+    badge.className = `shiori-badge shiori-badge-${kind}`
+    badge.textContent = kind === 'error' ? '!' : '✓'
+  }
+  showStatus()
+  subscribe(showStatus)
+  return h('button', { className: 'shiori-button', ariaLabel: '栞', onclick: onClick }, '🔖', badge)
+}
 
 const position = ({ mobile, compose, column }: Layout): Partial<CSSStyleDeclaration> => {
   if (mobile) {
