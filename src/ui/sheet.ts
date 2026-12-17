@@ -1,9 +1,11 @@
 import { pickBookmark } from '../reading/jump.ts'
 import { pin } from '../reading/save.ts'
-import { view } from '../store/index.ts'
+import { config, setupCode, setupFirstDevice, setupWithCode, view } from '../store/index.ts'
 import { layout, type PostOnScreen, topPost } from '../x.ts'
+import { failureMessage } from './format.ts'
 import { h } from './h.ts'
 import { historyView } from './history.ts'
+import { codeEntryForm, codeView, firstDeviceForm } from './setup.ts'
 
 // 投稿の右下には操作ボタンの列があるので、栞をはさむボタンを置く余白を足す
 const PIN_ROOM = 48
@@ -65,19 +67,43 @@ const highlight = (post: PostOnScreen): (() => void) => {
   }
 }
 
+const setupForm = (show: (content: HTMLElement) => void): HTMLElement =>
+  firstDeviceForm({
+    onStart: async (token, device) => {
+      const failure = await setupFirstDevice(token, device)
+      if (failure) return failureMessage(failure)
+      show(codeView({ code: setupCode() ?? '', onClose: closeSheet }))
+      return undefined
+    },
+    onUseCode: () =>
+      show(
+        codeEntryForm({
+          onStart: async (code, device) => {
+            const failure = await setupWithCode(code, device)
+            if (failure) return failureMessage(failure)
+            closeSheet()
+            return undefined
+          },
+        }),
+      ),
+  })
+
+const historyContent = (): HTMLElement =>
+  historyView({
+    bookmarks: view().bookmarks,
+    now: Date.now(),
+    onPick: bookmark => {
+      void pickBookmark(bookmark)
+    },
+  })
+
 const openSheet = (anchor: HTMLElement): (() => void) => {
-  const post = topPost()
+  const configured = config() !== undefined
+  const post = configured ? topPost() : undefined
   const backdrop = h('div', { className: post ? 'shiori-backdrop' : 'shiori-backdrop shiori-dim', onclick: closeSheet })
   const panel = panelFor(anchor)
-  panel.append(
-    historyView({
-      bookmarks: view().bookmarks,
-      now: Date.now(),
-      onPick: bookmark => {
-        void pickBookmark(bookmark)
-      },
-    }),
-  )
+  const show = (content: HTMLElement): void => panel.replaceChildren(content)
+  show(configured ? historyContent() : setupForm(show))
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') closeSheet()
   }

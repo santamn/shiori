@@ -163,6 +163,117 @@ export const CSS = `
 .shiori-chevron {
   font-size: 20px;
 }
+.shiori-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.shiori-setup p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shiori-title {
+  font-size: 17px;
+  font-weight: 800;
+}
+.shiori-step {
+  display: flex;
+  gap: 10px;
+}
+.shiori-num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--shiori-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.shiori-step-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.shiori-step-title {
+  font-weight: 700;
+}
+.shiori-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--shiori-sub);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shiori-text);
+  font: inherit;
+}
+.shiori-input:focus {
+  outline: 2px solid var(--shiori-accent);
+  outline-offset: -1px;
+}
+.shiori-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shiori-code {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;
+  resize: none;
+}
+.shiori-code-box {
+  padding: 8px 10px;
+  border: 1px solid var(--shiori-line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+  user-select: all;
+}
+.shiori-primary, .shiori-outline, .shiori-link {
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.shiori-primary {
+  border: none;
+  background: var(--shiori-accent);
+  color: #fff;
+}
+.shiori-primary:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.shiori-outline {
+  border: 1px solid var(--shiori-sub);
+  background: transparent;
+  color: var(--shiori-text);
+}
+.shiori-link {
+  border: none;
+  background: transparent;
+  color: var(--shiori-accent);
+  font-size: 13px;
+  font-weight: 400;
+}
+.shiori-error:not(:empty) {
+  color: #f4212e;
+  font-size: 13px;
+}
 [data-shiori-start] {
   outline: 2px solid var(--shiori-accent);
   outline-offset: -2px;

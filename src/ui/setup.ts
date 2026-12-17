@@ -1,0 +1,126 @@
+import { deviceName } from '../store/index.ts'
+import { h } from './h.ts'
+
+// 名前と期限なし、Gist の書き込み権限だけを選んだ状態で作成画面を開く
+const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=shiori&expires_in=none&gists=write'
+
+type Start = () => Promise<string | undefined>
+
+// 押している間は押せなくし、Gist を二重に作らない
+const startButton = (start: Start): HTMLElement[] => {
+  const error = h('div', { className: 'shiori-error', role: 'alert' })
+  const button = h('button', { className: 'shiori-primary' }, 'はじめる')
+  button.onclick = async () => {
+    button.disabled = true
+    error.textContent = (await start()) ?? ''
+    button.disabled = false
+  }
+  return [error, button]
+}
+
+const deviceField = (): [HTMLLabelElement, HTMLInputElement] => {
+  const input = h('input', { className: 'shiori-input', value: deviceName() })
+  return [
+    h('label', { className: 'shiori-field' }, h('span', { className: 'shiori-sub' }, 'この端末の名前'), input),
+    input,
+  ]
+}
+
+const step = (n: number, title: string, ...body: Node[]): HTMLElement =>
+  h(
+    'div',
+    { className: 'shiori-step' },
+    h('span', { className: 'shiori-num', ariaHidden: 'true' }, String(n)),
+    h('div', { className: 'shiori-step-body' }, h('div', { className: 'shiori-step-title' }, title), ...body),
+  )
+
+export const firstDeviceForm = (props: {
+  readonly onStart: (token: string, device: string) => Promise<string | undefined>
+  readonly onUseCode: () => void
+}): HTMLElement => {
+  const token = h('input', {
+    className: 'shiori-input',
+    placeholder: 'github_pat_ で始まる文字列',
+    ariaLabel: 'トークン',
+    autocomplete: 'off',
+    spellcheck: false,
+  })
+  const [field, device] = deviceField()
+  return h(
+    'div',
+    { className: 'shiori-setup' },
+    h('div', { className: 'shiori-title' }, '栞の保存場所を用意する'),
+    h(
+      'p',
+      { className: 'shiori-sub' },
+      '栞の位置は、あなたの GitHub アカウントの Gist に暗号化して保存します。スマホと PC が同じ Gist を読み書きすることで、栞を共有します。',
+    ),
+    step(
+      1,
+      'GitHub でトークンを作る',
+      h(
+        'p',
+        { className: 'shiori-sub' },
+        '開いたページの一番下にある「Generate token」を押し、表示された文字列をコピーしてください。',
+      ),
+      h(
+        'button',
+        {
+          className: 'shiori-outline',
+          onclick: () => {
+            window.open(TOKEN_URL, '_blank', 'noopener')
+          },
+        },
+        'GitHub を開く ↗',
+      ),
+    ),
+    step(2, 'トークンを貼り付ける', token),
+    field,
+    ...startButton(() => props.onStart(token.value, device.value)),
+    h(
+      'button',
+      { className: 'shiori-link', onclick: props.onUseCode },
+      'ほかの端末で設定済みの場合（設定コードで始める）',
+    ),
+  )
+}
+
+export const codeEntryForm = (props: {
+  readonly onStart: (code: string, device: string) => Promise<string | undefined>
+}): HTMLElement => {
+  const code = h('textarea', {
+    className: 'shiori-input shiori-code',
+    rows: 3,
+    ariaLabel: '設定コード',
+    autocomplete: 'off',
+    spellcheck: false,
+  })
+  const [field, device] = deviceField()
+  return h(
+    'div',
+    { className: 'shiori-setup' },
+    h('div', { className: 'shiori-title' }, '設定コードで始める'),
+    code,
+    field,
+    ...startButton(() => props.onStart(code.value, device.value)),
+  )
+}
+
+export const codeView = (props: { readonly code: string; readonly onClose: () => void }): HTMLElement =>
+  h(
+    'div',
+    { className: 'shiori-setup' },
+    h('div', { className: 'shiori-title' }, 'もう一方の端末で使う'),
+    h('div', { className: 'shiori-code shiori-code-box' }, props.code),
+    h(
+      'button',
+      {
+        className: 'shiori-primary',
+        onclick: () => {
+          void navigator.clipboard.writeText(props.code)
+        },
+      },
+      '設定コードをコピー',
+    ),
+    h('button', { className: 'shiori-outline', onclick: props.onClose }, '閉じる'),
+  )

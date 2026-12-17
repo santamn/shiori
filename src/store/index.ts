@@ -1,10 +1,13 @@
 import { getValue, httpRequest, setValue } from '../platform.ts'
 import { applyOp, EMPTY_STATE, type Op, type State } from '../state.ts'
-import type { Config } from './setup-code.ts'
+import { decryptState, encryptState, newKey } from './crypto.ts'
+import { createGist, readGist } from './gist.ts'
+import { type Config, formatSetupCode, parseSetupCode } from './setup-code.ts'
 import { type SyncFailure, syncOnce } from './sync.ts'
 
 export type { SyncFailure } from './sync.ts'
 export type Status = { readonly kind: 'idle' | 'saved' } | ({ readonly kind: 'error' } & SyncFailure)
+export type SetupFailure = SyncFailure | { readonly reason: 'badToken' | 'badCode' }
 
 const SAVED_MS = 2000
 
@@ -71,8 +74,7 @@ const syncNow = async (): Promise<void> => {
     () => ({ ok: false, reason: 'network' }) as const,
   )
   if (!outcome.ok) {
-    const { ok: _, ...failure } = outcome
-    setStatus({ kind: 'error', ...failure })
+    setStatus({ kind: 'error', ...outcome })
   } else if (outcome.wrote) {
     showSaved()
   } else if (current.kind === 'error') {
@@ -101,4 +103,33 @@ export const refresh = (): Promise<void> => {
 export const commit = (op: Op): Promise<void> => {
   savePending([...loadPending(), op])
   return refresh()
+}
+
+const deviceOr = (device: string): string => device.trim() || deviceName()
+
+export const setupFirstDevice = async (token: string, device: string): Promise<SetupFailure | undefined> => {
+  const trimmed = token.trim()
+  if (!trimmed.startsWith('github_pat_')) return { reason: 'badToken' }
+  const key = newKey()
+  const created = await createGist(httpRequest, trimmed, await encryptState(EMPTY_STATE, key))
+  if (!created.ok) return created
+  saveConfig({ gistId: created.value, key, token: trimmed, device: deviceOr(device) })
+  return undefined
+}
+
+// トークンだけでは暗号化された中身を読めないので、2 台目以降は鍵を含む設定コードで始める
+export const setupWithCode = async (code: string, device: string): Promise<SetupFailure | undefined> => {
+  const secrets = parseSetupCode(code)
+  if (secrets === undefined) return { reason: 'badCode' }
+  const read = await readGist(httpRequest, secrets.token, secrets.gistId)
+  if (!read.ok) return read
+  if ((await decryptState(read.value, secrets.key)) === undefined) return { reason: 'decrypt' }
+  saveConfig({ ...secrets, device: deviceOr(device) })
+  void refresh()
+  return undefined
+}
+
+export const setupCode = (): string | undefined => {
+  const saved = config()
+  return saved && formatSetupCode(saved)
 }
