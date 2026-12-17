@@ -106,7 +106,6 @@ export const CSS = `
   opacity: .5;
 }
 .shiori-popup {
-  width: 360px;
   max-height: 70vh;
   padding-top: 12px;
   border: 1px solid var(--shiori-line);

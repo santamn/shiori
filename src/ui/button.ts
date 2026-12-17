@@ -12,8 +12,12 @@ const position = ({ mobile, compose, column }: Layout): Partial<CSSStyleDeclarat
       bottom: `${compose ? innerHeight - compose.bottom : 72}px`,
     }
   }
+  if (!column) return { left: 'auto', right: '24px', bottom: '24px' }
   const width = document.documentElement.clientWidth
-  return { left: 'auto', right: `${column ? width - column.right + 16 : 24}px`, bottom: '24px' }
+  // 列の右に余白があれば、投稿に重ならないよう列の外に置く
+  return width - column.right >= 48 + 2 * 16
+    ? { left: `${column.right + 16}px`, right: 'auto', bottom: '24px' }
+    : { left: 'auto', right: `${width - column.right + 16}px`, bottom: '24px' }
 }
 
 export const placeButton = (button: HTMLButtonElement, layout: Layout): void => {

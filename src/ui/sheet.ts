@@ -7,6 +7,7 @@ import { historyView } from './history.ts'
 
 // 投稿の右下には操作ボタンの列があるので、栞をはさむボタンを置く余白を足す
 const PIN_ROOM = 48
+const POPUP_WIDTH = 360
 
 let close: (() => void) | undefined
 
@@ -20,11 +21,14 @@ export const toggleSheet = (anchor: HTMLElement): void => {
 const panelFor = (anchor: HTMLElement): HTMLElement => {
   if (layout().mobile) return h('div', { className: 'shiori-sheet' })
   const rect = anchor.getBoundingClientRect()
+  const width = document.documentElement.clientWidth
   const panel = h('div', { className: 'shiori-popup' })
-  Object.assign(panel.style, {
-    right: `${document.documentElement.clientWidth - rect.right}px`,
-    bottom: `${innerHeight - rect.top + 8}px`,
-  })
+  // 右へ開けるなら、ボタンと同じく列の外に出し、縁取った投稿の「栞をはさむ」を隠さない
+  Object.assign(
+    panel.style,
+    { width: `${POPUP_WIDTH}px`, bottom: `${innerHeight - rect.top + 8}px` },
+    rect.left + POPUP_WIDTH <= width - 16 ? { left: `${rect.left}px` } : { right: `${width - rect.right}px` },
+  )
   return panel
 }
 
