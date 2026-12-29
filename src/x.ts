@@ -9,6 +9,7 @@ const SEL = {
   tabs: '[role="tablist"]',
   selectedTab: '[role="tab"][aria-selected="true"]',
   compose: 'a[href="/compose/post"]',
+  cell: '[data-testid="cellInnerDiv"]',
 } as const
 
 export type Place = 'following' | 'search'
@@ -66,3 +67,7 @@ export const topPost = (): PostOnScreen | undefined => targetPost(postsOnScreen(
 
 export const findPost = (tweetId: string): HTMLElement | undefined =>
   postsOnScreen().find(post => post.id === tweetId && !post.repost)?.el
+
+// 右の列のトレンドも同じ種類のセルを使うので、投稿を含むセルから探す
+export const timelineList = (): HTMLElement | undefined =>
+  document.querySelector(`${SEL.cell}:has(${SEL.post})`)?.parentElement?.parentElement ?? undefined

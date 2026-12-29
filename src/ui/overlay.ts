@@ -2,6 +2,7 @@ import { addStyle } from '../platform.ts'
 import { searchedId } from '../search.ts'
 import { findPost, layout, type Place, readColors } from '../x.ts'
 import { createButton, placeButton } from './button.ts'
+import { updateCard } from './card.ts'
 import { closeSheet, toggleSheet } from './sheet.ts'
 import { CSS, palette } from './style.ts'
 
@@ -24,6 +25,7 @@ export const startOverlay = (): void => {
 }
 
 export const updateOverlay = (place: Place | undefined): void => {
+  updateCard(place)
   if (place === undefined) {
     closeSheet()
     button.remove()

@@ -71,7 +71,7 @@ export const CSS = `
 .shiori-badge-error {
   background: #f4212e;
 }
-.shiori-sheet, .shiori-popup, .shiori-pin {
+.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card {
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.35;
@@ -230,6 +230,53 @@ export const CSS = `
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.shiori-card {
+  margin: 8px 12px;
+  border: 1px solid var(--shiori-accent);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--shiori-bg);
+  color: var(--shiori-text);
+}
+.shiori-card-top {
+  position: relative;
+  background: color-mix(in srgb, var(--shiori-accent) 12%, transparent);
+}
+.shiori-card-main {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+.shiori-card-main:focus-visible, .shiori-card-more:focus-visible {
+  outline: 2px solid var(--shiori-accent);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+.shiori-card-go {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--shiori-accent);
+  font-weight: 800;
+}
+.shiori-card-main .shiori-small {
+  padding-right: 96px;
+}
+.shiori-card-more {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--shiori-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 .shiori-sub {
   color: var(--shiori-sub);
