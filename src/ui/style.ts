@@ -71,7 +71,7 @@ export const CSS = `
 .shiori-badge-error {
   background: #f4212e;
 }
-.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card, .shiori-toast {
+.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card, .shiori-toast, .shiori-banner {
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.35;
@@ -173,15 +173,27 @@ export const CSS = `
   background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
   font-size: 13px;
 }
-.shiori-latest {
+.shiori-latest, .shiori-range {
   padding: 4px 0;
   border: none;
   background: transparent;
-  color: var(--shiori-accent);
+  color: var(--shiori-sub);
   font: inherit;
-  font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+}
+.shiori-latest {
+  color: var(--shiori-accent);
+  font-weight: 700;
+}
+.shiori-range-form {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.shiori-range-form .shiori-primary {
+  flex: none;
 }
 .shiori-gear {
   margin-left: auto;
@@ -411,6 +423,29 @@ export const CSS = `
 .shiori-error:not(:empty) {
   color: #f4212e;
   font-size: 13px;
+}
+.shiori-banner {
+  position: fixed;
+  z-index: 9998;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 1px solid var(--shiori-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+  color: var(--shiori-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .4);
+}
+.shiori-banner-title {
+  font-weight: 700;
+}
+.shiori-banner-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.shiori-banner-buttons button {
+  min-width: 88px;
 }
 .shiori-toast {
   position: fixed;

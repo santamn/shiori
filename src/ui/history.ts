@@ -1,8 +1,33 @@
+import { tweetTime } from '../snowflake.ts'
 import type { Bookmark } from '../state.ts'
 import type { SetupFailure } from '../store/index.ts'
-import { failureMessage } from './format.ts'
+import { failureMessage, monthDayTime, parseDateTimeInput } from './format.ts'
 import { h } from './h.ts'
 import { bookmarkRow } from './row.ts'
+
+const boundaryForm = (
+  boundaryId: string | undefined,
+  onBoundary: (ms: number | undefined) => void,
+): HTMLFormElement => {
+  const input = h('input', { type: 'datetime-local', className: 'shiori-input', ariaLabel: '新着の範囲' })
+  if (boundaryId !== undefined) {
+    const at = new Date(tweetTime(boundaryId))
+    at.setSeconds(0, 0)
+    input.valueAsNumber = at.getTime() - at.getTimezoneOffset() * 60_000
+  }
+  return h(
+    'form',
+    {
+      className: 'shiori-range-form',
+      onsubmit: event => {
+        event.preventDefault()
+        onBoundary(parseDateTimeInput(input.value))
+      },
+    },
+    input,
+    h('button', { className: 'shiori-primary' }, '決定'),
+  )
+}
 
 export const historyView = (props: {
   readonly bookmarks: readonly Bookmark[]
@@ -10,6 +35,10 @@ export const historyView = (props: {
   readonly onPick: (bookmark: Bookmark) => void
   readonly failure?: SetupFailure
   readonly onLatest: () => void
+  readonly boundaryId?: string
+  readonly editingBoundary: boolean
+  readonly onEditBoundary: () => void
+  readonly onBoundary: (ms: number | undefined) => void
   readonly onSettings: () => void
 }): HTMLElement =>
   h(
@@ -25,7 +54,18 @@ export const historyView = (props: {
     h(
       'div',
       { className: 'shiori-foot' },
-      h('button', { className: 'shiori-latest', onclick: props.onLatest }, '↑ 最新に戻る'),
+      ...(props.editingBoundary
+        ? [boundaryForm(props.boundaryId, props.onBoundary)]
+        : [
+            h('button', { className: 'shiori-latest', onclick: props.onLatest }, '↑ 最新に戻る'),
+            h(
+              'button',
+              { className: 'shiori-range', onclick: props.onEditBoundary },
+              props.boundaryId === undefined
+                ? '新着の範囲：未設定 ›'
+                : `新着は ${monthDayTime(tweetTime(props.boundaryId))} まで ›`,
+            ),
+          ]),
       h('button', { className: 'shiori-gear', ariaLabel: '設定', onclick: props.onSettings }, '⚙\uFE0E'),
     ),
   )

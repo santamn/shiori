@@ -1,6 +1,8 @@
 import { goLatest, pickBookmark } from '../reading/jump.ts'
 import { pin } from '../reading/save.ts'
+import { idAt } from '../snowflake.ts'
 import {
+  commit,
   config,
   deviceName,
   refresh,
@@ -99,17 +101,24 @@ const setupForm = (show: (content: HTMLElement) => void): HTMLElement =>
       ),
   })
 
-const historyContent = (onSettings: () => void): HTMLElement => {
+const historyContent = (actions: {
+  readonly editingBoundary: boolean
+  readonly onEditBoundary: () => void
+  readonly onBoundary: (ms: number | undefined) => void
+  readonly onSettings: () => void
+}): HTMLElement => {
   const current = status()
+  const { bookmarks, boundaryId } = view()
   return historyView({
-    bookmarks: view().bookmarks,
+    ...actions,
+    bookmarks,
+    boundaryId,
     now: Date.now(),
     onPick: bookmark => {
       void pickBookmark(bookmark)
     },
     failure: current.kind === 'error' ? current : undefined,
     onLatest: goLatest,
-    onSettings,
   })
 }
 
@@ -139,9 +148,20 @@ const openSheet = (anchor: HTMLElement): (() => void) => {
     stopLive = () => {}
     panel.replaceChildren(content)
   }
+  const history = (editingBoundary: boolean): HTMLElement =>
+    historyContent({
+      editingBoundary,
+      // 入力の途中で描き直すと入力が消えるので、show で同期の反映を止めておく
+      onEditBoundary: () => show(history(true)),
+      onBoundary: ms => {
+        if (ms !== undefined) void commit({ kind: 'boundary', boundaryId: idAt(ms) })
+        showHistory()
+      },
+      onSettings: openSettings,
+    })
   const showHistory = (): void => {
     stopLive()
-    const render = (): void => panel.replaceChildren(historyContent(openSettings))
+    const render = (): void => panel.replaceChildren(history(false))
     render()
     stopLive = subscribe(render)
   }
