@@ -7,18 +7,27 @@ const SEL = {
   repostLabel: '[data-testid="socialContext"]',
   column: '[data-testid="primaryColumn"]',
   tabs: '[role="tablist"]',
+  tab: '[role="tab"]',
   selectedTab: '[role="tab"][aria-selected="true"]',
+  bottomBar: '[data-testid="BottomBar"]',
   compose: 'a[href="/compose/post"]',
   cell: '[data-testid="cellInnerDiv"]',
 } as const
 
 export type Place = 'following' | 'search'
 
+const isFollowingTab = (tab: Element | null): boolean => tab?.textContent?.trim() === 'フォロー中'
+
 export const currentPlace = (): Place | undefined => {
-  if (location.pathname === '/home' && document.querySelector(SEL.selectedTab)?.textContent?.trim() === 'フォロー中') {
-    return 'following'
-  }
+  if (location.pathname === '/home' && isFollowingTab(document.querySelector(SEL.selectedTab))) return 'following'
   return searchedId(location.href) === undefined ? undefined : 'search'
+}
+
+// 押すタブが画面にあったかを返す
+export const selectFollowingTab = (): boolean => {
+  const tab = [...document.querySelectorAll<HTMLElement>(SEL.tab)].find(isFollowingTab)
+  tab?.click()
+  return tab !== undefined
 }
 
 export const readColors = (): { readonly background: string; readonly accent: string } => {
@@ -29,14 +38,25 @@ export const readColors = (): { readonly background: string; readonly accent: st
   }
 }
 
-export type Layout = { readonly mobile: boolean; readonly compose?: DOMRect; readonly column?: DOMRect }
+export type Layout = {
+  readonly mobile: boolean
+  readonly compose?: DOMRect
+  readonly column?: DOMRect
+  readonly bottomBar?: DOMRect
+}
 
 // X は幅が 500px 未満のときに下のナビを出す
 export const layout = (): Layout => ({
   mobile: matchMedia('(max-width: 499px)').matches,
   compose: document.querySelector(SEL.compose)?.getBoundingClientRect(),
   column: document.querySelector(SEL.column)?.getBoundingClientRect(),
+  bottomBar: document.querySelector(SEL.bottomBar)?.getBoundingClientRect(),
 })
+
+export const liftCompose = (px: number): void => {
+  const compose = document.querySelector<HTMLElement>(SEL.compose)
+  if (compose) compose.style.translate = px > 0 ? `0 ${-px}px` : ''
+}
 
 export type PostOnScreen = PostView & { readonly el: HTMLElement }
 

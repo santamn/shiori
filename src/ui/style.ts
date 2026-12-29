@@ -71,7 +71,7 @@ export const CSS = `
 .shiori-badge-error {
   background: #f4212e;
 }
-.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card {
+.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card, .shiori-toast {
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.35;
@@ -172,6 +172,16 @@ export const CSS = `
   border-top: 1px solid var(--shiori-line);
   background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
   font-size: 13px;
+}
+.shiori-latest {
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--shiori-accent);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .shiori-gear {
   margin-left: auto;
@@ -401,6 +411,30 @@ export const CSS = `
 .shiori-error:not(:empty) {
   color: #f4212e;
   font-size: 13px;
+}
+.shiori-toast {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--shiori-accent, ${DEFAULT_ACCENT});
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
+}
+.shiori-toast button {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 [data-shiori-start] {
   outline: 2px solid var(--shiori-accent);

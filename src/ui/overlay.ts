@@ -1,10 +1,11 @@
 import { addStyle } from '../platform.ts'
 import { searchedId } from '../search.ts'
-import { findPost, layout, type Place, readColors } from '../x.ts'
+import { findPost, layout, liftCompose, type Place, readColors } from '../x.ts'
 import { createButton, placeButton } from './button.ts'
 import { updateCard } from './card.ts'
 import { closeSheet, toggleSheet } from './sheet.ts'
 import { CSS, palette } from './style.ts'
+import { toastHeight } from './toast.ts'
 
 const START = 'data-shiori-start'
 
@@ -28,6 +29,7 @@ export const updateOverlay = (place: Place | undefined): void => {
   updateCard(place)
   if (place === undefined) {
     closeSheet()
+    liftCompose(0)
     button.remove()
     return
   }
@@ -35,6 +37,8 @@ export const updateOverlay = (place: Place | undefined): void => {
   for (const [name, value] of Object.entries(palette(background, accent))) {
     document.documentElement.style.setProperty(name, value)
   }
-  placeButton(button, layout())
+  const lift = toastHeight()
+  liftCompose(layout().mobile ? lift : 0)
+  placeButton(button, layout(), lift)
   markStart()
 }

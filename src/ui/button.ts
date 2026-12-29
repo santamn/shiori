@@ -14,12 +14,13 @@ export const createButton = (onClick: () => void): HTMLButtonElement => {
   return h('button', { className: 'shiori-button', ariaLabel: '栞', onclick: onClick }, '🔖', badge)
 }
 
-const position = ({ mobile, compose, column }: Layout): Partial<CSSStyleDeclaration> => {
+const position = ({ mobile, compose, column }: Layout, lift: number): Partial<CSSStyleDeclaration> => {
   if (mobile) {
     return {
       left: `${compose ? innerWidth - compose.right : 16}px`,
       right: 'auto',
-      bottom: `${compose ? innerHeight - compose.bottom : 72}px`,
+      // 投稿ボタンはもう lift だけ上がっている
+      bottom: `${compose ? innerHeight - compose.bottom : 72 + lift}px`,
     }
   }
   if (!column) return { left: 'auto', right: '24px', bottom: '24px' }
@@ -27,10 +28,10 @@ const position = ({ mobile, compose, column }: Layout): Partial<CSSStyleDeclarat
   // 列の右に余白があれば、投稿に重ならないよう列の外に置く
   return width - column.right >= 48 + 2 * 16
     ? { left: `${column.right + 16}px`, right: 'auto', bottom: '24px' }
-    : { left: 'auto', right: `${width - column.right + 16}px`, bottom: '24px' }
+    : { left: 'auto', right: `${width - column.right + 16}px`, bottom: `${24 + lift}px` }
 }
 
-export const placeButton = (button: HTMLButtonElement, layout: Layout): void => {
+export const placeButton = (button: HTMLButtonElement, layout: Layout, lift: number): void => {
   if (!button.isConnected) document.body.append(button)
-  Object.assign(button.style, position(layout))
+  Object.assign(button.style, position(layout, lift))
 }

@@ -1,7 +1,15 @@
+import { markOf } from '../post.ts'
 import { searchUrl } from '../search.ts'
 import type { Bookmark } from '../state.ts'
 import { commit, deviceName, refresh, view } from '../store/index.ts'
-import { beginJump, endJump } from './session.ts'
+import { currentPlace, type PostOnScreen, selectFollowingTab, topPost } from '../x.ts'
+import { beginJump, continueRow, endJump, endRow } from './session.ts'
+
+export { isJumping } from './session.ts'
+
+const LATEST = 'shiori:latest'
+const LATEST_EXPIRES_MS = 30_000
+const FIND_TOP_MS = 15_000
 
 export const pickBookmark = async (bookmark: Bookmark): Promise<void> => {
   beginJump({ keepRow: true })
@@ -16,4 +24,59 @@ export const resume = async (): Promise<void> => {
   const latest = view().bookmarks[0]
   if (latest) location.assign(searchUrl(latest.tweetId))
   else endJump()
+}
+
+export const goLatest = (): void => {
+  beginJump()
+  sessionStorage.setItem(LATEST, String(Date.now()))
+  location.assign('https://x.com/home')
+}
+
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+
+const findTop = async (): Promise<PostOnScreen | undefined> => {
+  const deadline = Date.now() + FIND_TOP_MS
+  let previousId: string | undefined
+  while (Date.now() < deadline) {
+    if (currentPlace() === 'following') {
+      scrollTo(0, 0)
+      const top = topPost()
+      // タブを切り替えた直後は「おすすめ」の投稿が残っていることがあるので、続けて同じ投稿なら確かとみなす
+      if (top && top.id === previousId) return top
+      previousId = top?.id
+      await sleep(250)
+    } else {
+      // 選ばれている「フォロー中」を押すと並び順のメニューが開くので、切り替わるのを待ってから確かめる
+      await sleep(location.pathname === '/home' && selectFollowingTab() ? 1000 : 250)
+    }
+  }
+  return undefined
+}
+
+export type LatestOutcome = { readonly ok: true; readonly undo: () => void } | { readonly ok: false }
+
+const saveLatest = async (): Promise<LatestOutcome> => {
+  const top = await findTop()
+  if (!top) return { ok: false }
+  // 控えが古いと、元に戻したときに別の端末の進みが消える
+  await refresh()
+  const before = view()
+  void commit({ kind: 'latest', mark: markOf(top), at: Date.now(), device: deviceName() })
+  continueRow()
+  return {
+    ok: true,
+    undo: () => {
+      endRow()
+      void commit({ kind: 'undo', round: before.round + 1, before })
+    },
+  }
+}
+
+// ページを開いたときに呼ぶ。最新に戻る途中でなければ undefined
+export const finishLatest = (): Promise<LatestOutcome> | undefined => {
+  const startedAt = Number(sessionStorage.getItem(LATEST))
+  sessionStorage.removeItem(LATEST)
+  if (Date.now() - startedAt > LATEST_EXPIRES_MS) return undefined
+  beginJump()
+  return saveLatest().finally(endJump)
 }

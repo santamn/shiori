@@ -9,6 +9,7 @@ export const historyView = (props: {
   readonly now: number
   readonly onPick: (bookmark: Bookmark) => void
   readonly failure?: SetupFailure
+  readonly onLatest: () => void
   readonly onSettings: () => void
 }): HTMLElement =>
   h(
@@ -24,6 +25,7 @@ export const historyView = (props: {
     h(
       'div',
       { className: 'shiori-foot' },
+      h('button', { className: 'shiori-latest', onclick: props.onLatest }, '↑ 最新に戻る'),
       h('button', { className: 'shiori-gear', ariaLabel: '設定', onclick: props.onSettings }, '⚙\uFE0E'),
     ),
   )

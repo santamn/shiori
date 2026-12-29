@@ -1,4 +1,4 @@
-import { pickBookmark } from '../reading/jump.ts'
+import { goLatest, pickBookmark } from '../reading/jump.ts'
 import { pin } from '../reading/save.ts'
 import {
   config,
@@ -108,6 +108,7 @@ const historyContent = (onSettings: () => void): HTMLElement => {
       void pickBookmark(bookmark)
     },
     failure: current.kind === 'error' ? current : undefined,
+    onLatest: goLatest,
     onSettings,
   })
 }

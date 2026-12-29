@@ -1,4 +1,4 @@
-import { pickBookmark, resume } from '../reading/jump.ts'
+import { isJumping, pickBookmark, resume } from '../reading/jump.ts'
 import { config, subscribe, view } from '../store/index.ts'
 import { findPost, type Place, timelineList } from '../x.ts'
 import { h } from './h.ts'
@@ -78,6 +78,8 @@ export const updateCard = (current: Place | undefined): void => {
   }
   const placed = card.nextElementSibling === list
   if (placed === latestIsOffTimeline()) return
+  // 最新に戻る途中で出すと、最新の栞が変わったときに消えて、投稿の位置がずれる
+  if (!placed && isJumping()) return
   // 画面より上で出し入れすると、読んでいる投稿の位置がずれる
   if ((placed ? card.getBoundingClientRect().bottom : list.getBoundingClientRect().top) < 0) return
   if (placed) remove()
