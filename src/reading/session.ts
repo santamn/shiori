@@ -20,3 +20,11 @@ export const beginJump = ({ keepRow = false }: { readonly keepRow?: boolean } = 
 export const endJump = (): void => {
   jumping = false
 }
+
+// この画面の一覧で読み始めたときの周番号。別の端末が「最新に戻る」を押すと、一覧の位置は古い周のものになる
+let round: number | undefined
+
+export const pageRound = (): number | undefined => round
+export const joinRound = (next: number): void => {
+  round = next
+}

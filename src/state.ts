@@ -62,5 +62,11 @@ export const enqueue = (pending: readonly Op[], op: Op): readonly Op[] => {
     : [...pending, op]
 }
 
+// 最新の栞か、それより新しい位置にいるか。そこから下へ読めば、栞との間に読んでいない投稿を残さない
+export const reachesLatest = (state: State, topId: string): boolean => {
+  const latest = state.bookmarks[0]
+  return latest !== undefined && !isOlder(topId, latest.tweetId)
+}
+
 export const shouldShowBanner = (state: State, topId: string | undefined, dismissed: boolean): boolean =>
   !dismissed && topId !== undefined && state.boundaryId !== undefined && isOlder(topId, state.boundaryId)

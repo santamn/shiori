@@ -3,7 +3,7 @@ import { searchUrl } from '../search.ts'
 import type { Bookmark } from '../state.ts'
 import { commit, deviceName, refresh, view } from '../store/index.ts'
 import { currentPlace, type PostOnScreen, selectFollowingTab, topPost } from '../x.ts'
-import { beginJump, continueRow, endJump, endRow } from './session.ts'
+import { beginJump, continueRow, endJump, endRow, joinRound } from './session.ts'
 
 export { isJumping } from './session.ts'
 
@@ -46,7 +46,7 @@ const findTop = async (): Promise<PostOnScreen | undefined> => {
       previousId = top?.id
       await sleep(250)
     } else {
-      // 選ばれている「フォロー中」を押すと並び順のメニューが開くので、切り替わるのを待ってから確かめる
+      // 選ばれている「フォロー中」を押すと並び順のメニューが開くことがあるので、切り替わるのを待ってから確かめる
       await sleep(location.pathname === '/home' && selectFollowingTab() ? 1000 : 250)
     }
   }
@@ -62,12 +62,14 @@ const saveLatest = async (): Promise<LatestOutcome> => {
   await refresh()
   const before = view()
   void commit({ kind: 'latest', mark: markOf(top), at: Date.now(), device: deviceName() })
+  joinRound(view().round)
   continueRow()
   return {
     ok: true,
     undo: () => {
       endRow()
       void commit({ kind: 'undo', round: before.round + 1, before })
+      joinRound(view().round)
     },
   }
 }

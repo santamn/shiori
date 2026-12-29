@@ -1,6 +1,15 @@
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
-import { applyOp, type Bookmark, EMPTY_STATE, enqueue, type Op, type State, shouldShowBanner } from './state.ts'
+import {
+  applyOp,
+  type Bookmark,
+  EMPTY_STATE,
+  enqueue,
+  type Op,
+  reachesLatest,
+  type State,
+  shouldShowBanner,
+} from './state.ts'
 
 const bm = (tweetId: string, extra: Partial<Bookmark> = {}): Bookmark => ({
   tweetId,
@@ -132,4 +141,10 @@ test('新着の帯は上端の投稿が読み終わりの位置より古いと�
   assert.equal(shouldShowBanner(s, '400', true), false)
   assert.equal(shouldShowBanner(s, undefined, false), false)
   assert.equal(shouldShowBanner(EMPTY_STATE, '400', false), false)
+})
+test('最新の栞か、それより新しい位置なら栞に届いている', () => {
+  assert.equal(reachesLatest(stateOf(bm('300')), '301'), true)
+  assert.equal(reachesLatest(stateOf(bm('300')), '300'), true)
+  assert.equal(reachesLatest(stateOf(bm('300'), bm('100')), '299'), false)
+  assert.equal(reachesLatest(EMPTY_STATE, '300'), false)
 })

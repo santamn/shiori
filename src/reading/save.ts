@@ -1,11 +1,12 @@
 import { markOf, type PostView } from '../post.ts'
-import { applyOp, type Op } from '../state.ts'
+import { applyOp, type Op, reachesLatest } from '../state.ts'
 import { commit, config, deviceName, refresh, view } from '../store/index.ts'
 import { currentPlace, topPost } from '../x.ts'
-import { continueRow, endJump, endRow, isJumping, rowContinues } from './session.ts'
+import { continueRow, endJump, endRow, isJumping, joinRound, pageRound, rowContinues } from './session.ts'
 
 export const pin = (post: PostView): void => {
   void commit({ kind: 'manual', mark: markOf(post), at: Date.now(), device: deviceName() })
+  joinRound(view().round)
   continueRow()
 }
 
@@ -13,12 +14,13 @@ const recordCandidate = (when: 'now' | 'soon'): void => {
   if (isJumping() || currentPlace() === undefined || config() === undefined) return
   const state = view()
   const post = topPost()
+  if (post && reachesLatest(state, post.id)) joinRound(state.round)
   const op: Op | undefined = post && {
     kind: 'auto',
     mark: markOf(post),
     at: Date.now(),
     device: deviceName(),
-    round: state.round,
+    round: pageRound() ?? state.round,
     continueRow: rowContinues(),
   }
   if (op && applyOp(state, op) !== state) {
@@ -51,6 +53,11 @@ export const startAutosave = (): void => {
     // 検索へ移ったあと「戻る」で前のページがそのまま復元されると、移動の印も残っている
     if (event.persisted) endJump()
   })
+}
+
+export const enterPlace = async (): Promise<void> => {
+  await refresh()
+  if (config() !== undefined && pageRound() === undefined) joinRound(view().round)
 }
 
 export const leavePlace = (): void => {

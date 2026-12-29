@@ -1,5 +1,5 @@
 import { finishLatest } from './reading/jump.ts'
-import { leavePlace, startAutosave } from './reading/save.ts'
+import { enterPlace, leavePlace, startAutosave } from './reading/save.ts'
 import { refresh } from './store/index.ts'
 import { startOverlay, updateOverlay } from './ui/overlay.ts'
 import { showToast } from './ui/toast.ts'
@@ -9,7 +9,7 @@ let previous: Place | undefined
 
 const tick = (): void => {
   const place = currentPlace()
-  if (place !== undefined && previous === undefined) void refresh()
+  if (place !== undefined && previous === undefined) void enterPlace()
   if (place === undefined && previous !== undefined) leavePlace()
   previous = place
   updateOverlay(place)
