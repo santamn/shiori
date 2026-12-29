@@ -29,19 +29,26 @@ const recordCandidate = (when: 'now' | 'soon'): void => {
   }
 }
 
-const leavePage = (): void => {
-  recordCandidate('now')
+const leavePage = (when: 'now' | 'soon'): void => {
+  recordCandidate(when)
   endRow()
 }
 
 export const startAutosave = (): void => {
+  let unloading = false
   document.addEventListener('scrollend', () => recordCandidate('soon'))
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') leavePage()
+    if (document.visibilityState === 'hidden' && !unloading) leavePage('now')
   })
-  window.addEventListener('pagehide', leavePage)
-  // 検索へ移ったあと「戻る」で前のページがそのまま復元されると、移動の印も残っている
+  // ページを離れる瞬間に通信すると、Violentmonkey 2.50.0 が次のページにスクリプトを入れ損ねることがある。
+  // 控えた op は次に開いたページが書き込むので、ここでは通信しない
+  window.addEventListener('pagehide', () => {
+    unloading = true
+    leavePage('soon')
+  })
   window.addEventListener('pageshow', event => {
+    unloading = false
+    // 検索へ移ったあと「戻る」で前のページがそのまま復元されると、移動の印も残っている
     if (event.persisted) endJump()
   })
 }
