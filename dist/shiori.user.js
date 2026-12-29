@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.2.1
+// @version      0.2.2
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -53,15 +53,15 @@
   };
 
   // src/store/crypto.ts
-  var BASE64URL = { alphabet: "base64url", omitPadding: true };
-  var fromBase64 = (text) => Uint8Array.fromBase64(text, BASE64URL);
+  var toBase64 = (bytes) => bytes.toBase64().replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  var fromBase64 = (text) => Uint8Array.fromBase64(text.replaceAll("-", "+").replaceAll("_", "/"));
   var importKey = (key) => crypto.subtle.importKey("raw", fromBase64(key), "AES-GCM", false, ["encrypt", "decrypt"]);
-  var newKey = () => crypto.getRandomValues(new Uint8Array(32)).toBase64(BASE64URL);
+  var newKey = () => toBase64(crypto.getRandomValues(new Uint8Array(32)));
   var encryptState = async (state, key) => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plain = new TextEncoder().encode(JSON.stringify(state));
     const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await importKey(key), plain));
-    return `${iv.toBase64(BASE64URL)}.${cipher.toBase64(BASE64URL)}`;
+    return `${toBase64(iv)}.${toBase64(cipher)}`;
   };
   var decryptState = async (payload, key) => {
     const [iv, cipher] = payload.split(".");
@@ -218,7 +218,10 @@
     const saved = config();
     if (saved === undefined)
       return;
-    const outcome = await syncOnce({ send: httpRequest, config: saved, loadPending, savePending, saveCache }).catch(() => ({ ok: false, reason: "network" }));
+    const outcome = await syncOnce({ send: httpRequest, config: saved, loadPending, savePending, saveCache }).catch((error) => {
+      console.error(error);
+      return { ok: false, reason: "unexpected" };
+    });
     if (!outcome.ok) {
       setStatus({ kind: "error", ...outcome });
     } else if (outcome.wrote) {
@@ -438,6 +441,8 @@
         return "Gist が見つかりません";
       case "decrypt":
         return "栞を復号できません。設定コードの鍵が違う可能性があります";
+      case "unexpected":
+        return "予期しないエラーが起きました";
       case "network":
         return "GitHub に接続できません";
       case "http":
@@ -466,8 +471,14 @@
     const button = h("button", { className: "shiori-primary" }, "はじめる");
     button.onclick = async () => {
       button.disabled = true;
-      error.textContent = await start() ?? "";
-      button.disabled = false;
+      try {
+        error.textContent = await start() ?? "";
+      } catch (cause) {
+        error.textContent = failureMessage({ reason: "unexpected" });
+        throw cause;
+      } finally {
+        button.disabled = false;
+      }
     };
     return [error, button];
   };
