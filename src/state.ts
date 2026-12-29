@@ -15,8 +15,10 @@ export const EMPTY_STATE: State = { version: 1, round: 0, bookmarks: [] }
 
 type Saving = { readonly mark: Mark; readonly at: number; readonly device: string }
 export type Op =
-  | (Saving & { readonly kind: 'manual' | 'pick' })
+  | (Saving & { readonly kind: 'manual' | 'pick' | 'latest' })
   | (Saving & { readonly kind: 'auto'; readonly round: number; readonly continueRow: boolean })
+  | { readonly kind: 'undo'; readonly round: number; readonly before: State }
+  | { readonly kind: 'boundary'; readonly boundaryId: string }
 
 const HISTORY_LIMIT = 10
 
@@ -38,6 +40,17 @@ export const applyOp = (state: State, op: Op): State => {
       const replaces = op.continueRow && latest.device === op.device
       return addBookmark(replaces ? { ...state, bookmarks: older } : state, op, 'auto')
     }
+    case 'latest':
+      return {
+        ...addBookmark(state, op, 'latest'),
+        round: state.round + 1,
+        lastLatestId: op.mark.tweetId,
+        boundaryId: state.lastLatestId ?? state.boundaryId,
+      }
+    case 'undo':
+      return state.round === op.round ? op.before : state
+    case 'boundary':
+      return { ...state, boundaryId: op.boundaryId }
   }
 }
 
@@ -48,3 +61,6 @@ export const enqueue = (pending: readonly Op[], op: Op): readonly Op[] => {
     ? [...pending.slice(0, -1), { ...op, continueRow: last.continueRow }]
     : [...pending, op]
 }
+
+export const shouldShowBanner = (state: State, topId: string | undefined, dismissed: boolean): boolean =>
+  !dismissed && topId !== undefined && state.boundaryId !== undefined && isOlder(topId, state.boundaryId)

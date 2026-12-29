@@ -21,6 +21,11 @@ export const savedAgo = (savedAt: number, now: number): string => {
   return monthDayTime(savedAt)
 }
 
+export const parseDateTimeInput = (value: string): number | undefined => {
+  const ms = Date.parse(value)
+  return Number.isNaN(ms) ? undefined : ms
+}
+
 export const failureMessage = (failure: SetupFailure): string => {
   switch (failure.reason) {
     case 'token':

@@ -1,6 +1,6 @@
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
-import { applyOp, type Bookmark, EMPTY_STATE, enqueue, type Op, type State } from './state.ts'
+import { applyOp, type Bookmark, EMPTY_STATE, enqueue, type Op, type State, shouldShowBanner } from './state.ts'
 
 const bm = (tweetId: string, extra: Partial<Bookmark> = {}): Bookmark => ({
   tweetId,
@@ -93,4 +93,43 @@ test('enqueue は続いた auto を 1 つにまとめ、最初の continueRow �
 test('enqueue は auto 以外を末尾に足す', () => {
   const m: Op = { kind: 'manual', mark: bm('300'), at: 1, device: 'PC' }
   assert.deepEqual(enqueue([auto('100')], m), [auto('100'), m])
+})
+const latest = (id: string): Op => ({ kind: 'latest', mark: bm(id), at: 9, device: 'PC' })
+test('latest は前に戻した位置を読み終わりの位置にし、先頭の投稿を栞にして周番号を増やす', () => {
+  const next = applyOp({ ...stateOf(bm('300')), round: 3, lastLatestId: '500', boundaryId: '100' }, latest('900'))
+  assert.deepEqual([next.round, next.lastLatestId, next.boundaryId], [4, '900', '500'])
+  assert.deepEqual(
+    next.bookmarks.map(b => [b.tweetId, b.via]),
+    [
+      ['900', 'latest'],
+      ['300', 'auto'],
+    ],
+  )
+})
+test('latest は前に戻した位置がなければ読み終わりの位置を変えない', () => {
+  assert.equal(applyOp({ ...EMPTY_STATE, boundaryId: '100' }, latest('900')).boundaryId, '100')
+  assert.equal(applyOp(EMPTY_STATE, latest('900')).boundaryId, undefined)
+})
+test('undo は周番号が変わっていなければ押す前に戻す', () => {
+  const before: State = { ...stateOf(bm('300')), round: 3, lastLatestId: '500' }
+  assert.deepEqual(applyOp(applyOp(before, latest('900')), { kind: 'undo', round: 4, before }), before)
+})
+test('undo は別の端末が周番号を進めていたら何もしない', () => {
+  const s = { ...EMPTY_STATE, round: 5 }
+  assert.equal(applyOp(s, { kind: 'undo', round: 4, before: EMPTY_STATE }), s)
+})
+test('boundary は読み終わりの位置を置き換える', () => {
+  assert.equal(
+    applyOp({ ...EMPTY_STATE, boundaryId: '100' }, { kind: 'boundary', boundaryId: '200' }).boundaryId,
+    '200',
+  )
+})
+test('新着の帯は上端の投稿が読み終わりの位置より古いときだけ出す', () => {
+  const s = { ...EMPTY_STATE, boundaryId: '500' }
+  assert.equal(shouldShowBanner(s, '400', false), true)
+  assert.equal(shouldShowBanner(s, '500', false), false)
+  assert.equal(shouldShowBanner(s, '600', false), false)
+  assert.equal(shouldShowBanner(s, '400', true), false)
+  assert.equal(shouldShowBanner(s, undefined, false), false)
+  assert.equal(shouldShowBanner(EMPTY_STATE, '400', false), false)
 })
