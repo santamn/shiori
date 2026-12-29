@@ -1,5 +1,5 @@
 import { deviceName } from '../store/index.ts'
-import { monthDayTime } from './format.ts'
+import { failureMessage, monthDayTime } from './format.ts'
 import { h } from './h.ts'
 
 // 期限なしで Gist の書き込み権限だけを選んだ状態で作成画面を開く。トークンの名前は重複できないので、作る日時を付ける
@@ -18,8 +18,14 @@ const startButton = (start: Start): HTMLElement[] => {
   const button = h('button', { className: 'shiori-primary' }, 'はじめる')
   button.onclick = async () => {
     button.disabled = true
-    error.textContent = (await start()) ?? ''
-    button.disabled = false
+    try {
+      error.textContent = (await start()) ?? ''
+    } catch (cause) {
+      error.textContent = failureMessage({ reason: 'unexpected' })
+      throw cause
+    } finally {
+      button.disabled = false
+    }
   }
   return [error, button]
 }

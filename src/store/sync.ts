@@ -4,7 +4,7 @@ import { decryptState, encryptState } from './crypto.ts'
 import { type Failure, readGist, writeGist } from './gist.ts'
 import type { Config } from './setup-code.ts'
 
-export type SyncFailure = Failure | { readonly reason: 'decrypt' }
+export type SyncFailure = Failure | { readonly reason: 'decrypt' | 'unexpected' }
 export type SyncOutcome = { readonly ok: true; readonly wrote: boolean } | ({ readonly ok: false } & SyncFailure)
 export type SyncDeps = {
   readonly send: Send

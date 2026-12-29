@@ -29,6 +29,8 @@ export const failureMessage = (failure: SetupFailure): string => {
       return 'Gist が見つかりません'
     case 'decrypt':
       return '栞を復号できません。設定コードの鍵が違う可能性があります'
+    case 'unexpected':
+      return '予期しないエラーが起きました'
     case 'network':
       return 'GitHub に接続できません'
     case 'http':

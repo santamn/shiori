@@ -71,7 +71,10 @@ const syncNow = async (): Promise<void> => {
   const saved = config()
   if (saved === undefined) return
   const outcome = await syncOnce({ send: httpRequest, config: saved, loadPending, savePending, saveCache }).catch(
-    () => ({ ok: false, reason: 'network' }) as const,
+    (error: unknown) => {
+      console.error(error)
+      return { ok: false, reason: 'unexpected' } as const
+    },
   )
   if (!outcome.ok) {
     setStatus({ kind: 'error', ...outcome })
