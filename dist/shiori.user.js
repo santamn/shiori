@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.3.1
+// @version      0.4.0
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -17,6 +17,7 @@
   // src/snowflake.ts
   var EPOCH = 1288834974657;
   var tweetTime = (id) => Number(BigInt(id) >> 22n) + EPOCH;
+  var idAt = (ms) => String(BigInt(ms - EPOCH) << 22n);
   var isOlder = (a, b) => BigInt(a) < BigInt(b);
 
   // src/post.ts
@@ -32,6 +33,44 @@
     tweetId: post.id,
     author: post.author,
     text: [...post.text.replace(/\s+/g, " ").trim()].slice(0, TEXT_LENGTH).join("")
+  });
+
+  // src/search.ts
+  var SEARCH_PREFIX = "filter:follows include:retweets max_id:";
+  var searchUrl = (tweetId) => {
+    const url = new URL("https://x.com/search");
+    url.searchParams.set("q", SEARCH_PREFIX + tweetId);
+    url.searchParams.set("f", "live");
+    return url.href;
+  };
+  var searchedId = (href) => {
+    const url = new URL(href);
+    const q = url.searchParams.get("q");
+    if (url.pathname !== "/search" || !q?.startsWith(SEARCH_PREFIX))
+      return;
+    const id = q.slice(SEARCH_PREFIX.length);
+    return /^\d+$/.test(id) ? id : undefined;
+  };
+
+  // src/platform.ts
+  var getValue = (key, fallback) => GM_getValue(key, fallback);
+  var setValue = (key, value) => GM_setValue(key, value);
+  var addStyle = (css) => {
+    GM_addStyle(css);
+  };
+  var httpRequest = (req) => new Promise((resolve) => {
+    const unreachable = () => resolve({ status: 0, text: "" });
+    GM_xmlhttpRequest({
+      method: req.method,
+      url: req.url,
+      headers: { ...req.headers },
+      data: req.body,
+      timeout: 15000,
+      onload: (response) => resolve({ status: response.status, text: response.responseText }),
+      onerror: unreachable,
+      ontimeout: unreachable,
+      onabort: unreachable
+    });
   });
 
   // src/state.ts
@@ -55,33 +94,28 @@
         const replaces = op.continueRow && latest.device === op.device;
         return addBookmark(replaces ? { ...state, bookmarks: older } : state, op, "auto");
       }
+      case "latest":
+        return {
+          ...addBookmark(state, op, "latest"),
+          round: state.round + 1,
+          lastLatestId: op.mark.tweetId,
+          boundaryId: state.lastLatestId ?? state.boundaryId
+        };
+      case "undo":
+        return state.round === op.round ? op.before : state;
+      case "boundary":
+        return { ...state, boundaryId: op.boundaryId };
     }
   };
   var enqueue = (pending, op) => {
     const last = pending.at(-1);
     return op.kind === "auto" && last?.kind === "auto" ? [...pending.slice(0, -1), { ...op, continueRow: last.continueRow }] : [...pending, op];
   };
-
-  // src/platform.ts
-  var getValue = (key, fallback) => GM_getValue(key, fallback);
-  var setValue = (key, value) => GM_setValue(key, value);
-  var addStyle = (css) => {
-    GM_addStyle(css);
+  var reachesLatest = (state, topId) => {
+    const latest = state.bookmarks[0];
+    return latest !== undefined && !isOlder(topId, latest.tweetId);
   };
-  var httpRequest = (req) => new Promise((resolve) => {
-    const unreachable = () => resolve({ status: 0, text: "" });
-    GM_xmlhttpRequest({
-      method: req.method,
-      url: req.url,
-      headers: { ...req.headers },
-      data: req.body,
-      timeout: 15000,
-      onload: (response) => resolve({ status: response.status, text: response.responseText }),
-      onerror: unreachable,
-      ontimeout: unreachable,
-      onabort: unreachable
-    });
-  });
+  var shouldShowBanner = (state, topId, dismissed) => !dismissed && topId !== undefined && state.boundaryId !== undefined && isOlder(topId, state.boundaryId);
 
   // src/store/crypto.ts
   var toBase64 = (bytes) => bytes.toBase64().replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -322,23 +356,6 @@
     return saved && formatSetupCode(saved);
   };
 
-  // src/search.ts
-  var SEARCH_PREFIX = "filter:follows include:retweets max_id:";
-  var searchUrl = (tweetId) => {
-    const url = new URL("https://x.com/search");
-    url.searchParams.set("q", SEARCH_PREFIX + tweetId);
-    url.searchParams.set("f", "live");
-    return url.href;
-  };
-  var searchedId = (href) => {
-    const url = new URL(href);
-    const q = url.searchParams.get("q");
-    if (url.pathname !== "/search" || !q?.startsWith(SEARCH_PREFIX))
-      return;
-    const id = q.slice(SEARCH_PREFIX.length);
-    return /^\d+$/.test(id) ? id : undefined;
-  };
-
   // src/x.ts
   var SEL = {
     post: 'article[data-testid="tweet"]',
@@ -346,15 +363,22 @@
     repostLabel: '[data-testid="socialContext"]',
     column: '[data-testid="primaryColumn"]',
     tabs: '[role="tablist"]',
+    tab: '[role="tab"]',
     selectedTab: '[role="tab"][aria-selected="true"]',
+    bottomBar: '[data-testid="BottomBar"]',
     compose: 'a[href="/compose/post"]',
     cell: '[data-testid="cellInnerDiv"]'
   };
+  var isFollowingTab = (tab) => tab?.textContent?.trim() === "フォロー中";
   var currentPlace = () => {
-    if (location.pathname === "/home" && document.querySelector(SEL.selectedTab)?.textContent?.trim() === "フォロー中") {
+    if (location.pathname === "/home" && isFollowingTab(document.querySelector(SEL.selectedTab)))
       return "following";
-    }
     return searchedId(location.href) === undefined ? undefined : "search";
+  };
+  var selectFollowingTab = () => {
+    const tab = [...document.querySelectorAll(SEL.tab)].find(isFollowingTab);
+    tab?.click();
+    return tab !== undefined;
   };
   var readColors = () => {
     const compose = document.querySelector(SEL.compose);
@@ -366,8 +390,14 @@
   var layout = () => ({
     mobile: matchMedia("(max-width: 499px)").matches,
     compose: document.querySelector(SEL.compose)?.getBoundingClientRect(),
-    column: document.querySelector(SEL.column)?.getBoundingClientRect()
+    column: document.querySelector(SEL.column)?.getBoundingClientRect(),
+    bottomBar: document.querySelector(SEL.bottomBar)?.getBoundingClientRect()
   });
+  var liftCompose = (px) => {
+    const compose = document.querySelector(SEL.compose);
+    if (compose)
+      compose.style.translate = px > 0 ? `0 ${-px}px` : "";
+  };
   var postsOnScreen = () => [...document.querySelectorAll(SEL.post)].map((el) => {
     const permalink = el.querySelector("time")?.closest("a")?.getAttribute("href")?.match(/^\/([^/]+)\/status\/(\d+)/);
     const { top, bottom } = el.getBoundingClientRect();
@@ -408,10 +438,84 @@
   var endJump = () => {
     jumping = false;
   };
+  var round;
+  var pageRound = () => round;
+  var joinRound = (next) => {
+    round = next;
+  };
+
+  // src/reading/jump.ts
+  var LATEST = "shiori:latest";
+  var LATEST_EXPIRES_MS = 30000;
+  var FIND_TOP_MS = 15000;
+  var pickBookmark = async (bookmark) => {
+    beginJump({ keepRow: true });
+    await commit({ kind: "pick", mark: bookmark, at: Date.now(), device: deviceName() });
+    location.assign(searchUrl(bookmark.tweetId));
+  };
+  var resume = async () => {
+    beginJump();
+    await refresh();
+    const latest = view().bookmarks[0];
+    if (latest)
+      location.assign(searchUrl(latest.tweetId));
+    else
+      endJump();
+  };
+  var goLatest = () => {
+    beginJump();
+    sessionStorage.setItem(LATEST, String(Date.now()));
+    location.assign("https://x.com/home");
+  };
+  var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  var findTop = async () => {
+    const deadline = Date.now() + FIND_TOP_MS;
+    let previousId;
+    while (Date.now() < deadline) {
+      if (currentPlace() === "following") {
+        scrollTo(0, 0);
+        const top = topPost();
+        if (top && top.id === previousId)
+          return top;
+        previousId = top?.id;
+        await sleep(250);
+      } else {
+        await sleep(location.pathname === "/home" && selectFollowingTab() ? 1000 : 250);
+      }
+    }
+    return;
+  };
+  var saveLatest = async () => {
+    const top = await findTop();
+    if (!top)
+      return { ok: false };
+    await refresh();
+    const before = view();
+    commit({ kind: "latest", mark: markOf(top), at: Date.now(), device: deviceName() });
+    joinRound(view().round);
+    continueRow();
+    return {
+      ok: true,
+      undo: () => {
+        endRow();
+        commit({ kind: "undo", round: before.round + 1, before });
+        joinRound(view().round);
+      }
+    };
+  };
+  var finishLatest = () => {
+    const startedAt = Number(sessionStorage.getItem(LATEST));
+    sessionStorage.removeItem(LATEST);
+    if (Date.now() - startedAt > LATEST_EXPIRES_MS)
+      return;
+    beginJump();
+    return saveLatest().finally(endJump);
+  };
 
   // src/reading/save.ts
   var pin = (post) => {
     commit({ kind: "manual", mark: markOf(post), at: Date.now(), device: deviceName() });
+    joinRound(view().round);
     continueRow();
   };
   var recordCandidate = (when) => {
@@ -419,12 +523,14 @@
       return;
     const state = view();
     const post = topPost();
+    if (post && reachesLatest(state, post.id))
+      joinRound(state.round);
     const op = post && {
       kind: "auto",
       mark: markOf(post),
       at: Date.now(),
       device: deviceName(),
-      round: state.round,
+      round: pageRound() ?? state.round,
       continueRow: rowContinues()
     };
     if (op && applyOp(state, op) !== state) {
@@ -455,16 +561,57 @@
         endJump();
     });
   };
+  var enterPlace = async () => {
+    await refresh();
+    if (config() !== undefined && pageRound() === undefined)
+      joinRound(view().round);
+  };
   var leavePlace = () => {
     refresh();
     endRow();
   };
+
+  // src/ui/dock.ts
+  var GAP = 8;
+  var position = ({ mobile, column, bottomBar }) => {
+    if (mobile) {
+      const nav = bottomBar ? Math.max(0, innerHeight - bottomBar.top) : 0;
+      return { left: `${GAP}px`, right: `${GAP}px`, bottom: `${nav + GAP}px` };
+    }
+    const width = document.documentElement.clientWidth;
+    return {
+      left: `${(column?.left ?? 0) + 16}px`,
+      right: `${width - (column?.right ?? width) + 16}px`,
+      bottom: "16px"
+    };
+  };
+  var dock = (el, layout) => {
+    if (!el.isConnected)
+      document.body.append(el);
+    Object.assign(el.style, position(layout));
+  };
+  var dockedHeight = (el) => el.isConnected ? el.offsetHeight + GAP : 0;
 
   // src/ui/h.ts
   var h = (tag, props = {}, ...children) => {
     const el = Object.assign(document.createElement(tag), props);
     el.append(...children);
     return el;
+  };
+
+  // src/ui/banner.ts
+  var dismissed = false;
+  var dismiss = () => {
+    dismissed = true;
+    banner.remove();
+  };
+  var banner = h("div", { className: "shiori-banner", role: "status" }, h("div", { className: "shiori-banner-title" }, "新着ツイートを読み終わりましたか？"), h("div", { className: "shiori-banner-buttons" }, h("button", { className: "shiori-outline", onclick: dismiss }, "閉じる"), h("button", { className: "shiori-primary", onclick: goLatest }, "はい")));
+  var updateBanner = (layout) => {
+    if (layout && shouldShowBanner(view(), topPost()?.id, dismissed))
+      dock(banner, layout);
+    else
+      banner.remove();
+    return dockedHeight(banner);
   };
 
   // src/ui/button.ts
@@ -479,39 +626,23 @@
     subscribe(showStatus);
     return h("button", { className: "shiori-button", ariaLabel: "栞", onclick: onClick }, "\uD83D\uDD16", badge);
   };
-  var position = ({ mobile, compose, column }) => {
+  var position2 = ({ mobile, compose, column }, lift) => {
     if (mobile) {
       return {
         left: `${compose ? innerWidth - compose.right : 16}px`,
         right: "auto",
-        bottom: `${compose ? innerHeight - compose.bottom : 72}px`
+        bottom: `${compose ? innerHeight - compose.bottom : 72 + lift}px`
       };
     }
     if (!column)
       return { left: "auto", right: "24px", bottom: "24px" };
     const width = document.documentElement.clientWidth;
-    return width - column.right >= 48 + 2 * 16 ? { left: `${column.right + 16}px`, right: "auto", bottom: "24px" } : { left: "auto", right: `${width - column.right + 16}px`, bottom: "24px" };
+    return width - column.right >= 48 + 2 * 16 ? { left: `${column.right + 16}px`, right: "auto", bottom: "24px" } : { left: "auto", right: `${width - column.right + 16}px`, bottom: `${24 + lift}px` };
   };
-  var placeButton = (button, layout) => {
+  var placeButton = (button, layout, lift) => {
     if (!button.isConnected)
       document.body.append(button);
-    Object.assign(button.style, position(layout));
-  };
-
-  // src/reading/jump.ts
-  var pickBookmark = async (bookmark) => {
-    beginJump({ keepRow: true });
-    await commit({ kind: "pick", mark: bookmark, at: Date.now(), device: deviceName() });
-    location.assign(searchUrl(bookmark.tweetId));
-  };
-  var resume = async () => {
-    beginJump();
-    await refresh();
-    const latest = view().bookmarks[0];
-    if (latest)
-      location.assign(searchUrl(latest.tweetId));
-    else
-      endJump();
+    Object.assign(button.style, position2(layout, lift));
   };
 
   // src/ui/format.ts
@@ -535,6 +666,10 @@
     if (saved.toDateString() === today.toDateString())
       return `昨日 ${hourMinute(saved)}`;
     return monthDayTime(savedAt);
+  };
+  var parseDateTimeInput = (value) => {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? undefined : ms;
   };
   var failureMessage = (failure) => {
     switch (failure.reason) {
@@ -614,6 +749,8 @@
     const placed = card.nextElementSibling === list;
     if (placed === latestIsOffTimeline())
       return;
+    if (!placed && isJumping())
+      return;
     if ((placed ? card.getBoundingClientRect().bottom : list.getBoundingClientRect().top) < 0)
       return;
     if (placed)
@@ -623,7 +760,25 @@
   };
 
   // src/ui/history.ts
-  var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), ...props.failure ? [h("div", { className: "shiori-error", role: "alert" }, failureMessage(props.failure))] : [], h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))), h("div", { className: "shiori-foot" }, h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")));
+  var boundaryForm = (boundaryId, onBoundary) => {
+    const input = h("input", { type: "datetime-local", className: "shiori-input", ariaLabel: "新着の範囲" });
+    if (boundaryId !== undefined) {
+      const at = new Date(tweetTime(boundaryId));
+      at.setSeconds(0, 0);
+      input.valueAsNumber = at.getTime() - at.getTimezoneOffset() * 60000;
+    }
+    return h("form", {
+      className: "shiori-range-form",
+      onsubmit: (event) => {
+        event.preventDefault();
+        onBoundary(parseDateTimeInput(input.value));
+      }
+    }, input, h("button", { className: "shiori-primary" }, "決定"));
+  };
+  var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), ...props.failure ? [h("div", { className: "shiori-error", role: "alert" }, failureMessage(props.failure))] : [], h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))), h("div", { className: "shiori-foot" }, ...props.editingBoundary ? [boundaryForm(props.boundaryId, props.onBoundary)] : [
+    h("button", { className: "shiori-latest", onclick: props.onLatest }, "↑ 最新に戻る"),
+    h("button", { className: "shiori-range", onclick: props.onEditBoundary }, props.boundaryId === undefined ? "新着の範囲：未設定 ›" : `新着は ${monthDayTime(tweetTime(props.boundaryId))} まで ›`)
+  ], h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")));
 
   // src/ui/setup.ts
   var tokenUrl = (now) => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
@@ -774,16 +929,19 @@
       }
     }))
   });
-  var historyContent = (onSettings) => {
+  var historyContent = (actions) => {
     const current = status();
+    const { bookmarks, boundaryId } = view();
     return historyView({
-      bookmarks: view().bookmarks,
+      ...actions,
+      bookmarks,
+      boundaryId,
       now: Date.now(),
       onPick: (bookmark) => {
         pickBookmark(bookmark);
       },
       failure: current.kind === "error" ? current : undefined,
-      onSettings
+      onLatest: goLatest
     });
   };
   var settingsContent = (show, showHistory) => settingsView({
@@ -811,9 +969,19 @@
       stopLive = () => {};
       panel.replaceChildren(content);
     };
+    const history = (editingBoundary) => historyContent({
+      editingBoundary,
+      onEditBoundary: () => show(history(true)),
+      onBoundary: (ms) => {
+        if (ms !== undefined)
+          commit({ kind: "boundary", boundaryId: idAt(ms) });
+        showHistory();
+      },
+      onSettings: openSettings
+    });
     const showHistory = () => {
       stopLive();
-      const render = () => panel.replaceChildren(historyContent(openSettings));
+      const render = () => panel.replaceChildren(history(false));
       render();
       stopLive = subscribe(render);
     };
@@ -908,7 +1076,7 @@
 .shiori-badge-error {
   background: #f4212e;
 }
-.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card {
+.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card, .shiori-toast, .shiori-banner {
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.35;
@@ -1009,6 +1177,28 @@
   border-top: 1px solid var(--shiori-line);
   background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
   font-size: 13px;
+}
+.shiori-latest, .shiori-range {
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--shiori-sub);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.shiori-latest {
+  color: var(--shiori-accent);
+  font-weight: 700;
+}
+.shiori-range-form {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.shiori-range-form .shiori-primary {
+  flex: none;
 }
 .shiori-gear {
   margin-left: auto;
@@ -1239,11 +1429,84 @@
   color: #f4212e;
   font-size: 13px;
 }
+.shiori-banner {
+  position: fixed;
+  z-index: 9998;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 1px solid var(--shiori-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+  color: var(--shiori-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .4);
+}
+.shiori-banner-title {
+  font-weight: 700;
+}
+.shiori-banner-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.shiori-banner-buttons button {
+  min-width: 88px;
+}
+.shiori-toast {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--shiori-accent, ${DEFAULT_ACCENT});
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
+}
+.shiori-toast button {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
 [data-shiori-start] {
   outline: 2px solid var(--shiori-accent);
   outline-offset: -2px;
 }
 `;
+
+  // src/ui/toast.ts
+  var SHOW_MS = 5000;
+  var toast = h("div", { className: "shiori-toast", role: "status" });
+  var timer;
+  var hideLater = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (toast.matches(":focus-within"))
+        hideLater();
+      else
+        toast.remove();
+    }, SHOW_MS);
+  };
+  var showToast = (message, action) => {
+    const button = action && h("button", {
+      onclick: () => {
+        toast.remove();
+        action.run();
+      }
+    }, action.label);
+    toast.replaceChildren(h("span", {}, message), ...button ? [button] : []);
+    dock(toast, layout());
+    hideLater();
+  };
+  var toastHeight = () => dockedHeight(toast);
 
   // src/ui/overlay.ts
   var START = "data-shiori-start";
@@ -1264,6 +1527,8 @@
     updateCard(place);
     if (place === undefined) {
       closeSheet();
+      updateBanner(undefined);
+      liftCompose(0);
       button.remove();
       return;
     }
@@ -1271,7 +1536,10 @@
     for (const [name, value] of Object.entries(palette(background, accent))) {
       document.documentElement.style.setProperty(name, value);
     }
-    placeButton(button, layout());
+    const current = layout();
+    const lift = Math.max(updateBanner(current), toastHeight());
+    liftCompose(current.mobile ? lift : 0);
+    placeButton(button, layout(), lift);
     markStart();
   };
 
@@ -1280,7 +1548,7 @@
   var tick = () => {
     const place = currentPlace();
     if (place !== undefined && previous === undefined)
-      refresh();
+      enterPlace();
     if (place === undefined && previous !== undefined)
       leavePlace();
     previous = place;
@@ -1290,6 +1558,13 @@
   startAutosave();
   tick();
   setInterval(tick, 500);
+  finishLatest()?.then((outcome) => {
+    if (outcome.ok)
+      showToast("新着の範囲を更新しました", { label: "元に戻す", run: outcome.undo });
+    else
+      showToast("最新の投稿を読み込めませんでした");
+    tick();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && currentPlace() !== undefined)
       refresh();
