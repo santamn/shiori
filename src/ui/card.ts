@@ -41,8 +41,12 @@ const render = (): void => {
     }),
   )
   card.replaceChildren(
-    h('div', { className: 'shiori-card-top' }, main, ...(others.length > 0 ? [more] : [])),
-    ...(expanded ? rows : []),
+    h(
+      'div',
+      { className: 'shiori-card-box' },
+      h('div', { className: 'shiori-card-top' }, main, ...(others.length > 0 ? [more] : [])),
+      ...(expanded ? rows : []),
+    ),
   )
 }
 

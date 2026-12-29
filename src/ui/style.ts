@@ -232,7 +232,11 @@ export const CSS = `
   text-overflow: ellipsis;
 }
 .shiori-card {
-  margin: 8px 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--shiori-line);
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+}
+.shiori-card-box {
   border: 1px solid var(--shiori-accent);
   border-radius: 16px;
   overflow: hidden;
