@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.2.2
+// @version      0.3.0
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -13,6 +13,54 @@
 // @updateURL    https://raw.githubusercontent.com/santamn/shiori/main/dist/shiori.user.js
 // ==/UserScript==
 (() => {
+
+  // src/snowflake.ts
+  var EPOCH = 1288834974657;
+  var tweetTime = (id) => Number(BigInt(id) >> 22n) + EPOCH;
+  var isOlder = (a, b) => BigInt(a) < BigInt(b);
+
+  // src/post.ts
+  var TEXT_LENGTH = 40;
+  var targetPost = (posts, edge) => {
+    const candidates = posts.filter((post) => post.bottom > edge && !post.repost && !post.ad).toSorted((a, b) => a.top - b.top);
+    return candidates.find((post, i) => {
+      const below = candidates[i + 1];
+      return below === undefined || !isOlder(post.id, below.id);
+    });
+  };
+  var markOf = (post) => ({
+    tweetId: post.id,
+    author: post.author,
+    text: [...post.text.replace(/\s+/g, " ").trim()].slice(0, TEXT_LENGTH).join("")
+  });
+
+  // src/state.ts
+  var EMPTY_STATE = { version: 1, round: 0, bookmarks: [] };
+  var HISTORY_LIMIT = 10;
+  var addBookmark = (state, op, via) => {
+    const { tweetId, author, text } = op.mark;
+    const bookmark = { tweetId, author, text, savedAt: op.at, device: op.device, via };
+    return { ...state, bookmarks: [bookmark, ...state.bookmarks].slice(0, HISTORY_LIMIT) };
+  };
+  var applyOp = (state, op) => {
+    switch (op.kind) {
+      case "manual":
+        return addBookmark(state, op, "manual");
+      case "pick":
+        return state.bookmarks[0]?.tweetId === op.mark.tweetId ? state : addBookmark(state, op, "pick");
+      case "auto": {
+        const [latest, ...older] = state.bookmarks;
+        if (!latest || op.round !== state.round || !isOlder(op.mark.tweetId, latest.tweetId))
+          return state;
+        const replaces = op.continueRow && latest.device === op.device;
+        return addBookmark(replaces ? { ...state, bookmarks: older } : state, op, "auto");
+      }
+    }
+  };
+  var enqueue = (pending, op) => {
+    const last = pending.at(-1);
+    return op.kind === "auto" && last?.kind === "auto" ? [...pending.slice(0, -1), { ...op, continueRow: last.continueRow }] : [...pending, op];
+  };
 
   // src/platform.ts
   var getValue = (key, fallback) => GM_getValue(key, fallback);
@@ -34,23 +82,6 @@
       onabort: unreachable
     });
   });
-
-  // src/state.ts
-  var EMPTY_STATE = { version: 1, round: 0, bookmarks: [] };
-  var HISTORY_LIMIT = 10;
-  var addBookmark = (state, op, via) => {
-    const { tweetId, author, text } = op.mark;
-    const bookmark = { tweetId, author, text, savedAt: op.at, device: op.device, via };
-    return { ...state, bookmarks: [bookmark, ...state.bookmarks].slice(0, HISTORY_LIMIT) };
-  };
-  var applyOp = (state, op) => {
-    switch (op.kind) {
-      case "manual":
-        return addBookmark(state, op, "manual");
-      case "pick":
-        return state.bookmarks[0]?.tweetId === op.mark.tweetId ? state : addBookmark(state, op, "pick");
-    }
-  };
 
   // src/store/crypto.ts
   var toBase64 = (bytes) => bytes.toBase64().replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -167,6 +198,7 @@
 
   // src/store/index.ts
   var SAVED_MS = 2000;
+  var SOON_MS = 3000;
   var listeners = new Set;
   var notify = () => {
     for (const listener of listeners)
@@ -245,9 +277,20 @@
     });
     return rerun;
   };
-  var commit = (op) => {
-    savePending([...loadPending(), op]);
-    return refresh();
+  var scheduled = false;
+  var commit = (op, when = "now") => {
+    const pending = loadPending();
+    savePending(running === undefined ? enqueue(pending, op) : [...pending, op]);
+    if (when === "now")
+      return refresh();
+    if (!scheduled) {
+      scheduled = true;
+      setTimeout(() => {
+        scheduled = false;
+        refresh();
+      }, SOON_MS);
+    }
+    return Promise.resolve();
   };
   var deviceOr = (device) => device.trim() || deviceName();
   var setupFirstDevice = async (token, device) => {
@@ -296,26 +339,6 @@
     return /^\d+$/.test(id) ? id : undefined;
   };
 
-  // src/snowflake.ts
-  var EPOCH = 1288834974657;
-  var tweetTime = (id) => Number(BigInt(id) >> 22n) + EPOCH;
-  var isOlder = (a, b) => BigInt(a) < BigInt(b);
-
-  // src/post.ts
-  var TEXT_LENGTH = 40;
-  var targetPost = (posts, edge) => {
-    const candidates = posts.filter((post) => post.bottom > edge && !post.repost && !post.ad).toSorted((a, b) => a.top - b.top);
-    return candidates.find((post, i) => {
-      const below = candidates[i + 1];
-      return below === undefined || !isOlder(post.id, below.id);
-    });
-  };
-  var markOf = (post) => ({
-    tweetId: post.id,
-    author: post.author,
-    text: [...post.text.replace(/\s+/g, " ").trim()].slice(0, TEXT_LENGTH).join("")
-  });
-
   // src/x.ts
   var SEL = {
     post: 'article[data-testid="tweet"]',
@@ -324,7 +347,8 @@
     column: '[data-testid="primaryColumn"]',
     tabs: '[role="tablist"]',
     selectedTab: '[role="tab"][aria-selected="true"]',
-    compose: 'a[href="/compose/post"]'
+    compose: 'a[href="/compose/post"]',
+    cell: '[data-testid="cellInnerDiv"]'
   };
   var currentPlace = () => {
     if (location.pathname === "/home" && document.querySelector(SEL.selectedTab)?.textContent?.trim() === "フォロー中") {
@@ -361,6 +385,80 @@
   var headerBottom = () => Math.max(0, document.querySelector(SEL.tabs)?.getBoundingClientRect().bottom ?? 0);
   var topPost = () => targetPost(postsOnScreen(), headerBottom());
   var findPost = (tweetId) => postsOnScreen().find((post) => post.id === tweetId && !post.repost)?.el;
+  var timelineList = () => document.querySelector(`${SEL.cell}:has(${SEL.post})`)?.parentElement?.parentElement ?? undefined;
+
+  // src/reading/session.ts
+  var CONTINUE_ROW = "shiori:continueRow";
+  var continues = sessionStorage.getItem(CONTINUE_ROW) === "1";
+  sessionStorage.removeItem(CONTINUE_ROW);
+  var jumping = false;
+  var rowContinues = () => continues;
+  var continueRow = () => {
+    continues = true;
+  };
+  var endRow = () => {
+    continues = false;
+  };
+  var isJumping = () => jumping;
+  var beginJump = ({ keepRow = false } = {}) => {
+    jumping = true;
+    if (keepRow)
+      sessionStorage.setItem(CONTINUE_ROW, "1");
+  };
+  var endJump = () => {
+    jumping = false;
+  };
+
+  // src/reading/save.ts
+  var pin = (post) => {
+    commit({ kind: "manual", mark: markOf(post), at: Date.now(), device: deviceName() });
+    continueRow();
+  };
+  var recordCandidate = (when) => {
+    if (isJumping() || currentPlace() === undefined || config() === undefined)
+      return;
+    const state = view();
+    const post = topPost();
+    const op = post && {
+      kind: "auto",
+      mark: markOf(post),
+      at: Date.now(),
+      device: deviceName(),
+      round: state.round,
+      continueRow: rowContinues()
+    };
+    if (op && applyOp(state, op) !== state) {
+      commit(op, when);
+      continueRow();
+    } else if (when === "now") {
+      refresh();
+    }
+  };
+  var leavePage = (when) => {
+    recordCandidate(when);
+    endRow();
+  };
+  var startAutosave = () => {
+    let unloading = false;
+    document.addEventListener("scrollend", () => recordCandidate("soon"));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden" && !unloading)
+        leavePage("now");
+    });
+    window.addEventListener("pagehide", () => {
+      unloading = true;
+      leavePage("soon");
+    });
+    window.addEventListener("pageshow", (event) => {
+      unloading = false;
+      if (event.persisted)
+        endJump();
+    });
+  };
+  var leavePlace = () => {
+    refresh();
+    endRow();
+  };
 
   // src/ui/h.ts
   var h = (tag, props = {}, ...children) => {
@@ -402,13 +500,18 @@
 
   // src/reading/jump.ts
   var pickBookmark = async (bookmark) => {
+    beginJump({ keepRow: true });
     await commit({ kind: "pick", mark: bookmark, at: Date.now(), device: deviceName() });
     location.assign(searchUrl(bookmark.tweetId));
   };
-
-  // src/reading/save.ts
-  var pin = (post) => {
-    commit({ kind: "manual", mark: markOf(post), at: Date.now(), device: deviceName() });
+  var resume = async () => {
+    beginJump();
+    await refresh();
+    const latest = view().bookmarks[0];
+    if (latest)
+      location.assign(searchUrl(latest.tweetId));
+    else
+      endJump();
   };
 
   // src/ui/format.ts
@@ -455,7 +558,69 @@
   };
 
   // src/ui/row.ts
-  var bookmarkRow = (bookmark, now, onClick) => h("button", { className: "shiori-row", onclick: onClick }, h("span", { className: "shiori-row-body" }, h("span", {}, h("b", {}, `@${bookmark.author}`), h("span", { className: "shiori-sub" }, ` · ${monthDayTime(tweetTime(bookmark.tweetId))}`)), h("span", {}, bookmark.text), h("span", { className: "shiori-sub shiori-small" }, `${bookmark.device} · ${savedAgo(bookmark.savedAt, now)}`)), h("span", { className: "shiori-sub shiori-chevron", ariaHidden: "true" }, "›"));
+  var bookmarkBody = (bookmark, now) => h("span", { className: "shiori-row-body" }, h("span", {}, h("b", {}, `@${bookmark.author}`), h("span", { className: "shiori-sub" }, ` · ${monthDayTime(tweetTime(bookmark.tweetId))}`)), h("span", {}, bookmark.text), h("span", { className: "shiori-sub shiori-small" }, `${bookmark.device} · ${savedAgo(bookmark.savedAt, now)}`));
+  var bookmarkRow = (bookmark, now, onClick) => h("button", { className: "shiori-row", onclick: onClick }, bookmarkBody(bookmark, now), h("span", { className: "shiori-sub shiori-chevron", ariaHidden: "true" }, "›"));
+
+  // src/ui/card.ts
+  var card = h("div", { className: "shiori-card" });
+  var expanded = false;
+  var stopLive = () => {};
+  var render = () => {
+    const [latest, ...others] = view().bookmarks;
+    if (!latest)
+      return;
+    const now = Date.now();
+    const main = h("button", {
+      className: "shiori-card-main",
+      onclick: () => {
+        resume();
+      }
+    }, h("span", { className: "shiori-card-go" }, "続きから読む ›"), bookmarkBody(latest, now));
+    const more = h("button", {
+      className: "shiori-card-more",
+      ariaExpanded: String(expanded),
+      onclick: () => {
+        expanded = !expanded;
+        render();
+      }
+    }, "ほかの栞 ⌄");
+    const rows = others.map((bookmark) => bookmarkRow(bookmark, now, () => {
+      pickBookmark(bookmark);
+    }));
+    card.replaceChildren(h("div", { className: "shiori-card-top" }, main, ...others.length > 0 ? [more] : []), ...expanded ? rows : []);
+  };
+  var place = (list) => {
+    stopLive();
+    expanded = false;
+    render();
+    stopLive = subscribe(render);
+    list.before(card);
+  };
+  var remove = () => {
+    stopLive();
+    stopLive = () => {};
+    card.remove();
+  };
+  var latestIsOffTimeline = () => {
+    const latest = view().bookmarks[0];
+    return latest !== undefined && findPost(latest.tweetId) === undefined;
+  };
+  var updateCard = (current) => {
+    const list = current === "following" && config() !== undefined ? timelineList() : undefined;
+    if (list === undefined) {
+      remove();
+      return;
+    }
+    const placed = card.nextElementSibling === list;
+    if (placed === latestIsOffTimeline())
+      return;
+    if ((placed ? card.getBoundingClientRect().bottom : list.getBoundingClientRect().top) < 0)
+      return;
+    if (placed)
+      remove();
+    else
+      place(list);
+  };
 
   // src/ui/history.ts
   var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), ...props.failure ? [h("div", { className: "shiori-error", role: "alert" }, failureMessage(props.failure))] : [], h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))), h("div", { className: "shiori-foot" }, h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")));
@@ -743,7 +908,7 @@
 .shiori-badge-error {
   background: #f4212e;
 }
-.shiori-sheet, .shiori-popup, .shiori-pin {
+.shiori-sheet, .shiori-popup, .shiori-pin, .shiori-card {
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.35;
@@ -903,6 +1068,53 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.shiori-card {
+  margin: 8px 12px;
+  border: 1px solid var(--shiori-accent);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--shiori-bg);
+  color: var(--shiori-text);
+}
+.shiori-card-top {
+  position: relative;
+  background: color-mix(in srgb, var(--shiori-accent) 12%, transparent);
+}
+.shiori-card-main {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+.shiori-card-main:focus-visible, .shiori-card-more:focus-visible {
+  outline: 2px solid var(--shiori-accent);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+.shiori-card-go {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--shiori-accent);
+  font-weight: 800;
+}
+.shiori-card-main .shiori-small {
+  padding-right: 96px;
+}
+.shiori-card-more {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--shiori-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .shiori-sub {
   color: var(--shiori-sub);
 }
@@ -1045,6 +1257,7 @@
     addStyle(CSS);
   };
   var updateOverlay = (place) => {
+    updateCard(place);
     if (place === undefined) {
       closeSheet();
       button.remove();
@@ -1064,10 +1277,13 @@
     const place = currentPlace();
     if (place !== undefined && previous === undefined)
       refresh();
+    if (place === undefined && previous !== undefined)
+      leavePlace();
     previous = place;
     updateOverlay(place);
   };
   startOverlay();
+  startAutosave();
   tick();
   setInterval(tick, 500);
   document.addEventListener("visibilitychange", () => {
