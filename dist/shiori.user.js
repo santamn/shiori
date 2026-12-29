@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.3.0
+// @version      0.3.1
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -587,7 +587,7 @@
     const rows = others.map((bookmark) => bookmarkRow(bookmark, now, () => {
       pickBookmark(bookmark);
     }));
-    card.replaceChildren(h("div", { className: "shiori-card-top" }, main, ...others.length > 0 ? [more] : []), ...expanded ? rows : []);
+    card.replaceChildren(h("div", { className: "shiori-card-box" }, h("div", { className: "shiori-card-top" }, main, ...others.length > 0 ? [more] : []), ...expanded ? rows : []));
   };
   var place = (list) => {
     stopLive();
@@ -1069,7 +1069,11 @@
   text-overflow: ellipsis;
 }
 .shiori-card {
-  margin: 8px 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--shiori-line);
+  background: color-mix(in srgb, var(--shiori-text) 6%, var(--shiori-bg));
+}
+.shiori-card-box {
   border: 1px solid var(--shiori-accent);
   border-radius: 16px;
   overflow: hidden;
