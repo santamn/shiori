@@ -104,17 +104,20 @@ export const refresh = (): Promise<void> => {
   return rerun
 }
 
-let soonTimer: ReturnType<typeof setTimeout> | undefined
+let scheduled = false
 
 export const commit = (op: Op, when: 'now' | 'soon' = 'now'): Promise<void> => {
   const pending = loadPending()
   // 同期の間は控えた op を件数で取り除くので、まとめると新しい op まで消える
   savePending(running === undefined ? enqueue(pending, op) : [...pending, op])
   if (when === 'now') return refresh()
-  soonTimer ??= setTimeout(() => {
-    soonTimer = undefined
-    void refresh()
-  }, SOON_MS)
+  if (!scheduled) {
+    scheduled = true
+    setTimeout(() => {
+      scheduled = false
+      void refresh()
+    }, SOON_MS)
+  }
   return Promise.resolve()
 }
 
