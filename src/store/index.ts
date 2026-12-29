@@ -1,5 +1,5 @@
 import { getValue, httpRequest, setValue } from '../platform.ts'
-import { applyOp, EMPTY_STATE, type Op, type State } from '../state.ts'
+import { applyOp, EMPTY_STATE, enqueue, type Op, type State } from '../state.ts'
 import { decryptState, encryptState, newKey } from './crypto.ts'
 import { createGist, readGist } from './gist.ts'
 import { type Config, formatSetupCode, parseSetupCode } from './setup-code.ts'
@@ -10,6 +10,7 @@ export type Status = { readonly kind: 'idle' | 'saved' } | ({ readonly kind: 'er
 export type SetupFailure = SyncFailure | { readonly reason: 'badToken' | 'badCode' }
 
 const SAVED_MS = 2000
+const SOON_MS = 3000
 
 const listeners = new Set<() => void>()
 const notify = (): void => {
@@ -103,9 +104,18 @@ export const refresh = (): Promise<void> => {
   return rerun
 }
 
-export const commit = (op: Op): Promise<void> => {
-  savePending([...loadPending(), op])
-  return refresh()
+let soonTimer: ReturnType<typeof setTimeout> | undefined
+
+export const commit = (op: Op, when: 'now' | 'soon' = 'now'): Promise<void> => {
+  const pending = loadPending()
+  // 同期の間は控えた op を件数で取り除くので、まとめると新しい op まで消える
+  savePending(running === undefined ? enqueue(pending, op) : [...pending, op])
+  if (when === 'now') return refresh()
+  soonTimer ??= setTimeout(() => {
+    soonTimer = undefined
+    void refresh()
+  }, SOON_MS)
+  return Promise.resolve()
 }
 
 const deviceOr = (device: string): string => device.trim() || deviceName()
