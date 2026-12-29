@@ -66,6 +66,7 @@ filter:follows include:retweets max_id:<栞のツイート ID>
 - PC は Zen で、dotnix の `modules/home/programs/zen-browser.nix` で Violentmonkey を入れてある。
 - スマホは Android の Firefox で、Violentmonkey を入れる。
 - どちらもユーザースクリプトとして同じファイルを動かす。
+- Violentmonkey は、普段はスクリプトをページの中で動かし、X の Content Security Policy に止められるとページの外側（content モード）で動かす。外側では、ページ側の関数にオブジェクトを渡すと `Permission denied` の例外になることがあるので、どちらでも動くように書く。
 
 ### 保存先が Gist である理由
 
