@@ -1,7 +1,7 @@
 import { markOf } from '../post.ts'
 import { searchUrl } from '../search.ts'
 import type { Bookmark } from '../state.ts'
-import { commit, deviceName, refresh, view } from '../store/index.ts'
+import { commit, deviceName, refresh, settle, view } from '../store/index.ts'
 import { currentPlace, type PostOnScreen, selectFollowingTab, topPost } from '../x.ts'
 import { beginJump, continueRow, endJump, endRow, joinRound } from './session.ts'
 
@@ -11,10 +11,15 @@ const LATEST = 'shiori:latest'
 const LATEST_EXPIRES_MS = 30_000
 const FIND_TOP_MS = 15_000
 
+const moveTo = async (url: string): Promise<void> => {
+  await settle()
+  location.assign(url)
+}
+
 export const pickBookmark = async (bookmark: Bookmark): Promise<void> => {
   beginJump({ keepRow: true })
   await commit({ kind: 'pick', mark: bookmark, at: Date.now(), device: deviceName() })
-  location.assign(searchUrl(bookmark.tweetId))
+  await moveTo(searchUrl(bookmark.tweetId))
 }
 
 // 画面に出ていた栞は古いことがあるので、読み直した最新の栞へ移る
@@ -22,14 +27,14 @@ export const resume = async (): Promise<void> => {
   beginJump()
   await refresh()
   const latest = view().bookmarks[0]
-  if (latest) location.assign(searchUrl(latest.tweetId))
+  if (latest) await moveTo(searchUrl(latest.tweetId))
   else endJump()
 }
 
-export const goLatest = (): void => {
+export const goLatest = async (): Promise<void> => {
   beginJump()
   sessionStorage.setItem(LATEST, String(Date.now()))
-  location.assign('https://x.com/home')
+  await moveTo('https://x.com/home')
 }
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))

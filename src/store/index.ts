@@ -104,21 +104,26 @@ export const refresh = (): Promise<void> => {
   return rerun
 }
 
-let scheduled = false
+let scheduled: ReturnType<typeof setTimeout> | undefined
 
 export const commit = (op: Op, when: 'now' | 'soon' = 'now'): Promise<void> => {
   const pending = loadPending()
   // 同期の間は控えた op を件数で取り除くので、まとめると新しい op まで消える
   savePending(running === undefined ? enqueue(pending, op) : [...pending, op])
   if (when === 'now') return refresh()
-  if (!scheduled) {
-    scheduled = true
-    setTimeout(() => {
-      scheduled = false
-      void refresh()
-    }, SOON_MS)
-  }
+  scheduled ??= setTimeout(() => {
+    scheduled = undefined
+    void refresh()
+  }, SOON_MS)
   return Promise.resolve()
+}
+
+// 通信を始める瞬間にページを移ると、Violentmonkey 2.50.0 が移った先にスクリプトを入れ損ねる。
+// 取り消した同期の op は端末内に残っているので、移った先のページが書き込む
+export const settle = (): Promise<void> => {
+  clearTimeout(scheduled)
+  scheduled = undefined
+  return rerun ?? running ?? Promise.resolve()
 }
 
 const deviceOr = (device: string): string => device.trim() || deviceName()

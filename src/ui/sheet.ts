@@ -118,7 +118,9 @@ const historyContent = (actions: {
       void pickBookmark(bookmark)
     },
     failure: current.kind === 'error' ? current : undefined,
-    onLatest: goLatest,
+    onLatest: () => {
+      void goLatest()
+    },
   })
 }
 

@@ -2,7 +2,7 @@ import { jest, test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { applyOp, EMPTY_STATE, type Op, type State } from '../state.ts'
 import { decryptState, encryptState, newKey } from './crypto.ts'
-import { commit } from './index.ts'
+import { commit, settle } from './index.ts'
 
 type Request = { method: string; data?: string; onload: (res: { status: number; responseText: string }) => void }
 
@@ -67,6 +67,33 @@ test('soon の保存は端末内にすぐ残し、続けて来ても 3 秒後に
     assert.deepEqual(browser.requests, ['GET'])
     jest.advanceTimersByTime(3000)
     assert.deepEqual(browser.requests.filter(method => method === 'GET').length, 1)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+test('settle は書き込みが終わるまで待つ', async () => {
+  const response = Promise.withResolvers<void>()
+  const browser = await fakeBrowser(response.promise)
+  const events: string[] = []
+  void commit(auto('200', false)).then(() => events.push('保存'))
+  await browser.writing
+  const settled = settle().then(() => events.push('移動'))
+  response.resolve()
+  await settled
+  assert.deepEqual(events, ['保存', '移動'])
+})
+test('settle は 3 秒後の同期を取り消し、位置は端末内に残す', async () => {
+  const browser = await fakeBrowser(Promise.resolve())
+  jest.useFakeTimers()
+  try {
+    void commit(auto('200', false), 'soon')
+    void settle()
+    jest.advanceTimersByTime(3000)
+    assert.deepEqual(browser.requests, [])
+    assert.deepEqual(browser.values.get('pending'), [auto('200', false)])
+    void commit(auto('100', true), 'soon')
+    jest.advanceTimersByTime(3000)
+    assert.deepEqual(browser.requests, ['GET'])
   } finally {
     jest.useRealTimers()
   }
