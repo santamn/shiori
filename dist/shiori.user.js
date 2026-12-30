@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.4.3
+// @version      0.4.4
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -311,20 +311,22 @@
     });
     return rerun;
   };
-  var scheduled = false;
+  var scheduled;
   var commit = (op, when = "now") => {
     const pending = loadPending();
     savePending(running === undefined ? enqueue(pending, op) : [...pending, op]);
     if (when === "now")
       return refresh();
-    if (!scheduled) {
-      scheduled = true;
-      setTimeout(() => {
-        scheduled = false;
-        refresh();
-      }, SOON_MS);
-    }
+    scheduled ??= setTimeout(() => {
+      scheduled = undefined;
+      refresh();
+    }, SOON_MS);
     return Promise.resolve();
+  };
+  var settle = () => {
+    clearTimeout(scheduled);
+    scheduled = undefined;
+    return rerun ?? running ?? Promise.resolve();
   };
   var deviceOr = (device) => device.trim() || deviceName();
   var setupFirstDevice = async (token, device) => {
@@ -448,24 +450,28 @@
   var LATEST = "shiori:latest";
   var LATEST_EXPIRES_MS = 30000;
   var FIND_TOP_MS = 15000;
+  var moveTo = async (url) => {
+    await settle();
+    location.assign(url);
+  };
   var pickBookmark = async (bookmark) => {
     beginJump({ keepRow: true });
     await commit({ kind: "pick", mark: bookmark, at: Date.now(), device: deviceName() });
-    location.assign(searchUrl(bookmark.tweetId));
+    await moveTo(searchUrl(bookmark.tweetId));
   };
   var resume = async () => {
     beginJump();
     await refresh();
     const latest = view().bookmarks[0];
     if (latest)
-      location.assign(searchUrl(latest.tweetId));
+      await moveTo(searchUrl(latest.tweetId));
     else
       endJump();
   };
-  var goLatest = () => {
+  var goLatest = async () => {
     beginJump();
     sessionStorage.setItem(LATEST, String(Date.now()));
-    location.assign("https://x.com/home");
+    await moveTo("https://x.com/home");
   };
   var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   var findTop = async () => {
@@ -605,7 +611,7 @@
     dismissed = true;
     banner.remove();
   };
-  var banner = h("div", { className: "shiori-banner", role: "status" }, h("div", { className: "shiori-banner-title" }, "新着ツイートを読み終わりましたか？"), h("div", { className: "shiori-banner-buttons" }, h("button", { className: "shiori-outline", onclick: dismiss }, "閉じる"), h("button", { className: "shiori-primary", onclick: goLatest }, "↑ 最新に戻る")));
+  var banner = h("div", { className: "shiori-banner", role: "status" }, h("div", { className: "shiori-banner-title" }, "新着ツイートを読み終わりましたか？"), h("div", { className: "shiori-banner-buttons" }, h("button", { className: "shiori-outline", onclick: dismiss }, "閉じる"), h("button", { className: "shiori-primary", onclick: () => void goLatest() }, "↑ 最新に戻る")));
   var updateBanner = (layout) => {
     if (layout && shouldShowBanner(view(), topPost()?.id, dismissed))
       dock(banner, layout);
@@ -948,7 +954,9 @@
         pickBookmark(bookmark);
       },
       failure: current.kind === "error" ? current : undefined,
-      onLatest: goLatest
+      onLatest: () => {
+        goLatest();
+      }
     });
   };
   var settingsContent = (show, showHistory) => settingsView({
