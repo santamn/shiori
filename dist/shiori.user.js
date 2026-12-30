@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.4.1
+// @version      0.4.2
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -1492,7 +1492,7 @@
 `;
 
   // src/ui/toast.ts
-  var SHOW_MS = 1e4;
+  var SHOW_MS = 5000;
   var toast = h("div", { className: "shiori-toast", role: "status" });
   var timer;
   var hideLater = () => {
@@ -1546,7 +1546,8 @@
       document.documentElement.style.setProperty(name, value);
     }
     const current = layout();
-    const lift = Math.max(updateBanner(current), toastHeight());
+    const toast = toastHeight();
+    const lift = toast + updateBanner(toast > 0 ? undefined : current);
     liftCompose(current.mobile ? lift : 0);
     placeButton(button, layout(), lift);
     markStart();
