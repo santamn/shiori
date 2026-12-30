@@ -394,6 +394,7 @@ export const CSS = `
 }
 .shiori-primary, .shiori-outline, .shiori-link {
   padding: 8px 16px;
+  text-align: center;
   border-radius: 9999px;
   font: inherit;
   font-weight: 700;
