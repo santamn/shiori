@@ -2,7 +2,7 @@ import { layout } from '../x.ts'
 import { dock, dockedHeight } from './dock.ts'
 import { h } from './h.ts'
 
-const SHOW_MS = 10_000
+const SHOW_MS = 5000
 
 const toast = h('div', { className: 'shiori-toast', role: 'status' })
 let timer: ReturnType<typeof setTimeout> | undefined

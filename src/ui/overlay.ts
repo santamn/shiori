@@ -40,7 +40,9 @@ export const updateOverlay = (place: Place | undefined): void => {
     document.documentElement.style.setProperty(name, value)
   }
   const current = layout()
-  const lift = Math.max(updateBanner(current), toastHeight())
+  // 帯と通知は同じ場所に出るので、通知が消えるまで帯は出さない
+  const toast = toastHeight()
+  const lift = toast + updateBanner(toast > 0 ? undefined : current)
   liftCompose(current.mobile ? lift : 0)
   placeButton(button, layout(), lift)
   markStart()
