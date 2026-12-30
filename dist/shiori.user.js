@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      1.0.0
+// @version      1.0.1
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -36,7 +36,7 @@
   });
 
   // src/search.ts
-  var SEARCH_PREFIX = "filter:follows include:retweets max_id:";
+  var SEARCH_PREFIX = "filter:follows (-filter:replies OR filter:self_threads) include:retweets max_id:";
   var searchUrl = (tweetId) => {
     const url = new URL("https://x.com/search");
     url.searchParams.set("q", SEARCH_PREFIX + tweetId);
