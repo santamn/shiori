@@ -1,4 +1,5 @@
-export const SEARCH_PREFIX = 'filter:follows include:retweets max_id:'
+// 「フォロー中」は知らない人への返信だけを隠すが、検索では返信先を条件にできないので、スレッド以外の返信をすべて除く
+export const SEARCH_PREFIX = 'filter:follows (-filter:replies OR filter:self_threads) include:retweets max_id:'
 
 export const searchUrl = (tweetId: string): string => {
   const url = new URL('https://x.com/search')
