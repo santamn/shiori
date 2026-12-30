@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.4.2
+// @version      0.4.3
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -605,7 +605,7 @@
     dismissed = true;
     banner.remove();
   };
-  var banner = h("div", { className: "shiori-banner", role: "status" }, h("div", { className: "shiori-banner-title" }, "新着ツイートを読み終わりましたか？"), h("div", { className: "shiori-banner-buttons" }, h("button", { className: "shiori-outline", onclick: dismiss }, "閉じる"), h("button", { className: "shiori-primary", onclick: goLatest }, "はい")));
+  var banner = h("div", { className: "shiori-banner", role: "status" }, h("div", { className: "shiori-banner-title" }, "新着ツイートを読み終わりましたか？"), h("div", { className: "shiori-banner-buttons" }, h("button", { className: "shiori-outline", onclick: dismiss }, "閉じる"), h("button", { className: "shiori-primary", onclick: goLatest }, "↑ 最新に戻る")));
   var updateBanner = (layout) => {
     if (layout && shouldShowBanner(view(), topPost()?.id, dismissed))
       dock(banner, layout);
