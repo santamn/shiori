@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.4.4
+// @version      1.0.0
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
