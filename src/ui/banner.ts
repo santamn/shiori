@@ -20,7 +20,7 @@ const banner = h(
     'div',
     { className: 'shiori-banner-buttons' },
     h('button', { className: 'shiori-outline', onclick: dismiss }, '閉じる'),
-    h('button', { className: 'shiori-primary', onclick: goLatest }, 'はい'),
+    h('button', { className: 'shiori-primary', onclick: goLatest }, '↑ 最新に戻る'),
   ),
 )
 
