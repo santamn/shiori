@@ -192,8 +192,9 @@ export const CSS = `
   gap: 8px;
   min-width: 0;
 }
-.shiori-range-form .shiori-primary {
+.shiori-range-form button {
   flex: none;
+  padding: 8px 14px;
 }
 .shiori-gear {
   margin-left: auto;

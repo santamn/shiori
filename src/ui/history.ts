@@ -15,17 +15,24 @@ const boundaryForm = (
     at.setSeconds(0, 0)
     input.valueAsNumber = at.getTime() - at.getTimezoneOffset() * 60_000
   }
+  const submit = h('button', { className: 'shiori-primary' }, '決定')
+  const showSubmit = (): void => {
+    submit.hidden = input.value === ''
+  }
+  showSubmit()
   return h(
     'form',
     {
       className: 'shiori-range-form',
+      oninput: showSubmit,
       onsubmit: event => {
         event.preventDefault()
         onBoundary(parseDateTimeInput(input.value))
       },
     },
     input,
-    h('button', { className: 'shiori-primary' }, '決定'),
+    h('button', { type: 'button', className: 'shiori-outline', onclick: () => onBoundary(undefined) }, '戻る'),
+    submit,
   )
 }
 
@@ -65,7 +72,7 @@ export const historyView = (props: {
                 ? '新着の範囲：未設定 ›'
                 : `新着は ${monthDayTime(tweetTime(props.boundaryId))} まで ›`,
             ),
+            h('button', { className: 'shiori-gear', ariaLabel: '設定', onclick: props.onSettings }, '⚙\uFE0E'),
           ]),
-      h('button', { className: 'shiori-gear', ariaLabel: '設定', onclick: props.onSettings }, '⚙\uFE0E'),
     ),
   )
