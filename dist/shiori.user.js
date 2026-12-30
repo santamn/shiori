@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         栞
 // @namespace    https://github.com/santamn/shiori
-// @version      0.4.0
+// @version      0.4.1
 // @match        https://x.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -767,18 +767,25 @@
       at.setSeconds(0, 0);
       input.valueAsNumber = at.getTime() - at.getTimezoneOffset() * 60000;
     }
+    const submit = h("button", { className: "shiori-primary" }, "決定");
+    const showSubmit = () => {
+      submit.hidden = input.value === "";
+    };
+    showSubmit();
     return h("form", {
       className: "shiori-range-form",
+      oninput: showSubmit,
       onsubmit: (event) => {
         event.preventDefault();
         onBoundary(parseDateTimeInput(input.value));
       }
-    }, input, h("button", { className: "shiori-primary" }, "決定"));
+    }, input, h("button", { type: "button", className: "shiori-outline", onclick: () => onBoundary(undefined) }, "戻る"), submit);
   };
   var historyView = (props) => h("div", { className: "shiori-history" }, h("div", { className: "shiori-heading" }, "栞から読む"), ...props.failure ? [h("div", { className: "shiori-error", role: "alert" }, failureMessage(props.failure))] : [], h("div", { className: "shiori-list" }, ...props.bookmarks.map((bookmark) => bookmarkRow(bookmark, props.now, () => props.onPick(bookmark)))), h("div", { className: "shiori-foot" }, ...props.editingBoundary ? [boundaryForm(props.boundaryId, props.onBoundary)] : [
     h("button", { className: "shiori-latest", onclick: props.onLatest }, "↑ 最新に戻る"),
-    h("button", { className: "shiori-range", onclick: props.onEditBoundary }, props.boundaryId === undefined ? "新着の範囲：未設定 ›" : `新着は ${monthDayTime(tweetTime(props.boundaryId))} まで ›`)
-  ], h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")));
+    h("button", { className: "shiori-range", onclick: props.onEditBoundary }, props.boundaryId === undefined ? "新着の範囲：未設定 ›" : `新着は ${monthDayTime(tweetTime(props.boundaryId))} まで ›`),
+    h("button", { className: "shiori-gear", ariaLabel: "設定", onclick: props.onSettings }, "⚙︎")
+  ]));
 
   // src/ui/setup.ts
   var tokenUrl = (now) => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
@@ -1197,8 +1204,9 @@
   gap: 8px;
   min-width: 0;
 }
-.shiori-range-form .shiori-primary {
+.shiori-range-form button {
   flex: none;
+  padding: 8px 14px;
 }
 .shiori-gear {
   margin-left: auto;
@@ -1399,6 +1407,7 @@
 }
 .shiori-primary, .shiori-outline, .shiori-link {
   padding: 8px 16px;
+  text-align: center;
   border-radius: 9999px;
   font: inherit;
   font-weight: 700;
@@ -1483,7 +1492,7 @@
 `;
 
   // src/ui/toast.ts
-  var SHOW_MS = 5000;
+  var SHOW_MS = 1e4;
   var toast = h("div", { className: "shiori-toast", role: "status" });
   var timer;
   var hideLater = () => {
